@@ -136,8 +136,28 @@ internal static class GameDbCommand
         }
 
         GameDatabase database = GameDatabase.Default;
-        int added = fragment.Records.Count(record => database.FindByChecksum(record.CheckSum) is null);
-        int updated = fragment.Records.Count - added;
+        int added = 0;
+        int updated = 0;
+        var seenChecksums = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (GameRecord record in fragment.Records)
+        {
+            if (record.Id.Length == 0
+                || record.CheckSum.Length == 0
+                || !seenChecksums.Add(record.CheckSum))
+            {
+                continue;
+            }
+
+            if (database.FindByChecksum(record.CheckSum) is null)
+            {
+                added++;
+            }
+            else if (overwrite)
+            {
+                updated++;
+            }
+        }
+
         GameDatabase merged = database.Merge(fragment.Records, overwrite);
         merged.Save(outPath);
 

@@ -474,13 +474,34 @@ try {
             '; VC++ runtime (vcruntime140, vcruntime140_1, msvcp140) is app-local'
         }
     }
+    $sourceDateEpoch = $env:SOURCE_DATE_EPOCH
+    if ([string]::IsNullOrWhiteSpace($sourceDateEpoch)) {
+        try {
+            $commitEpoch = (& git -C $repoRoot log -1 --format=%ct 2>$null)
+            if ($LASTEXITCODE -eq 0 -and $commitEpoch -match '^\d+$') {
+                $sourceDateEpoch = $commitEpoch.Trim()
+            }
+        }
+        catch {
+            $sourceDateEpoch = $null
+        }
+    }
+
+    if ([string]::IsNullOrWhiteSpace($sourceDateEpoch) -or $sourceDateEpoch -notmatch '^\d+$') {
+        $sourceDateEpoch = '0'
+    }
+
+    $env:SOURCE_DATE_EPOCH = $sourceDateEpoch
+    $builtUtc = [DateTimeOffset]::FromUnixTimeSeconds([long]$sourceDateEpoch).UtcDateTime.ToString(
+        'u',
+        [System.Globalization.CultureInfo]::InvariantCulture)
     $manifest = @(
         '5DO portable bundle'
         'component: bundle'
         "rid: $Rid"
         "version: $Version"
         "commit: $commit"
-        "built: $([DateTimeOffset]::UtcNow.ToString('u'))"
+        "built: $builtUtc"
         $runtimeNotice
         'apps: FiveDo.Cli and FiveDo (self-contained single-file apphosts)'
         'per-game configs: game-configs/*.json (seeded into the user settings directory)'

@@ -32,25 +32,25 @@ public static class BenchmarkGate
         double totalP99Ms)
     {
         var failures = new List<string>();
-        if (bytesPerFrame != 0)
+        if (!double.IsFinite(bytesPerFrame) || bytesPerFrame != 0)
         {
             failures.Add(FormattableString.Invariant(
                 $"allocations: {bytesPerFrame} bytes/frame (expected 0)"));
         }
 
-        if (coreP99Ms > CoreP99BudgetMs)
+        if (!double.IsFinite(coreP99Ms) || coreP99Ms > CoreP99BudgetMs)
         {
             failures.Add(FormattableString.Invariant(
                 $"core p99: {coreP99Ms:F3} ms (budget {CoreP99BudgetMs:F3} ms)"));
         }
 
-        if (totalMeanMs > TotalMeanBudgetMs)
+        if (!double.IsFinite(totalMeanMs) || totalMeanMs > TotalMeanBudgetMs)
         {
             failures.Add(FormattableString.Invariant(
                 $"total mean: {totalMeanMs:F3} ms/frame (budget {TotalMeanBudgetMs:F3} ms)"));
         }
 
-        if (totalP99Ms > TotalP99BudgetMs)
+        if (!double.IsFinite(totalP99Ms) || totalP99Ms > TotalP99BudgetMs)
         {
             failures.Add(FormattableString.Invariant(
                 $"total p99: {totalP99Ms:F3} ms (budget {TotalP99BudgetMs:F3} ms)"));

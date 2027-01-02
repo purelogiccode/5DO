@@ -125,6 +125,28 @@ public sealed class BenchmarkComparisonTests
     }
 
     [Fact]
+    public void Evaluate_RejectsNonFiniteCurrentMeasurementsAndThreshold()
+    {
+        IReadOnlyList<string> failures = BenchmarkComparison.Evaluate(
+            currentCoreP99Ms: double.NaN,
+            currentTotalMeanMs: double.PositiveInfinity,
+            currentTotalP99Ms: double.NaN,
+            baselineCoreP99Ms: 1.0,
+            baselineTotalMeanMs: 1.0,
+            baselineTotalP99Ms: 1.0);
+
+        Assert.Equal(3, failures.Count);
+        Assert.Throws<ArgumentOutOfRangeException>(() => BenchmarkComparison.Evaluate(
+            currentCoreP99Ms: 1.0,
+            currentTotalMeanMs: 1.0,
+            currentTotalP99Ms: 1.0,
+            baselineCoreP99Ms: 1.0,
+            baselineTotalMeanMs: 1.0,
+            baselineTotalP99Ms: 1.0,
+            threshold: double.NaN));
+    }
+
+    [Fact]
     public void Evaluate_RejectsANonPositiveThreshold()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => BenchmarkComparison.Evaluate(

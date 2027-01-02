@@ -165,7 +165,9 @@ states, movies, and netplay sessions remain compatible.
 
 `--game` accepts either a game ID or a disc path; a path is opened just long enough to
 compute the 3DO game ID. `patch import --global` writes `global.json`; add `--games
-ABC123,DEF456` to restrict it.
+ABC123,DEF456` to restrict it. Toggling or removing a shared global entry requires
+`--global`; passing `--game` only updates that game's document and leaves `global.json`
+unchanged.
 
 `run --patch` is repeatable. Ad-hoc patches are applied after the enabled document
 entries and are included in the patch-set hash. `--no-game-patches` skips the document

@@ -42,6 +42,45 @@ public sealed class IpcControlSocketTests
     }
 
     [Fact]
+    public void ResolveSocketPath_UsesDedicatedTempDirectoryForLongDataDirectories()
+    {
+        using var directory = new TempDirectory();
+        string longData = Path.Combine(directory.Path, new string('a', 128));
+        string scope = IpcEndpoint.ComputeScope(longData);
+
+        string socketPath = IpcEndpoint.ResolveSocketPath(longData, scope);
+
+        if (socketPath.StartsWith(Path.GetTempPath(), StringComparison.Ordinal))
+        {
+            string? socketDirectory = Path.GetDirectoryName(socketPath);
+            Assert.NotNull(socketDirectory);
+            Assert.False(string.Equals(
+                Path.TrimEndingDirectorySeparator(Path.GetTempPath()),
+                Path.TrimEndingDirectorySeparator(socketDirectory),
+                StringComparison.Ordinal));
+            Assert.Equal("5do-" + scope, Path.GetFileName(socketDirectory));
+        }
+
+        Assert.True(Encoding.UTF8.GetByteCount(socketPath) <= IpcEndpoint.MaxSocketPathBytes);
+    }
+
+    [Fact]
+    public void Server_WrapsUnixBindFailureAsEndpointUnavailable()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        IpcEndpoint endpoint = IpcEndpoint.Resolve(directory.Path);
+        Directory.CreateDirectory(endpoint.Name);
+
+        Assert.Throws<IpcEndpointUnavailableException>(
+            () => new IpcControlServer(new FakeSession(), endpoint, Token));
+    }
+
+    [Fact]
     public void Endpoint_IsScopedByDataDirectory()
     {
         using var first = new TempDirectory();

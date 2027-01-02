@@ -63,6 +63,9 @@
           <string>chd</string>
           <string>cdi</string>
           <string>nrg</string>
+          <string>mds</string>
+          <string>mdx</string>
+          <string>ccd</string>
           <string>bin</string>
           <string>m3u</string>
         </array>

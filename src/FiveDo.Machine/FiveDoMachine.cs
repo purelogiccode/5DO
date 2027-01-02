@@ -858,24 +858,28 @@ public sealed class FiveDoMachine
                     }
                 }
 
-                var supportedVersion = section.Version == 1
-                    || (section.Id == StateSectionIds.Memory && section.Version <= 4)
-                    || (section.Id == StateSectionIds.Cdrom && section.Version <= 6)
-                    || (section.Id == StateSectionIds.Quartz && section.Version <= 4)
-                    || (section.Id == StateSectionIds.Clio && section.Version <= 3)
-                    || (section.Id == StateSectionIds.Madam && section.Version <= 5)
-                    || (section.Id == StateSectionIds.Vdlp && section.Version <= 4)
-                    || (section.Id == StateSectionIds.Machine && section.Version <= 4)
-                    || (section.Id == StateSectionIds.Options && section.Version <= 10);
-                if (!supportedVersion)
+                if (!IsKnownSection(section.Id))
                 {
-                    throw new InvalidStateException($"Unsupported section {section.Id} version {section.Version}.");
+                    if (UnknownSectionPolicy == StateUnknownSectionPolicy.Reject)
+                    {
+                        throw new InvalidStateException($"Unknown state section 0x{section.Id:X8}.");
+                    }
                 }
-
-                if (!IsKnownSection(section.Id)
-                    && UnknownSectionPolicy == StateUnknownSectionPolicy.Reject)
+                else
                 {
-                    throw new InvalidStateException($"Unknown state section 0x{section.Id:X8}.");
+                    var supportedVersion = section.Version == 1
+                        || (section.Id == StateSectionIds.Memory && section.Version <= 4)
+                        || (section.Id == StateSectionIds.Cdrom && section.Version <= 6)
+                        || (section.Id == StateSectionIds.Quartz && section.Version <= 4)
+                        || (section.Id == StateSectionIds.Clio && section.Version <= 3)
+                        || (section.Id == StateSectionIds.Madam && section.Version <= 5)
+                        || (section.Id == StateSectionIds.Vdlp && section.Version <= 4)
+                        || (section.Id == StateSectionIds.Machine && section.Version <= 4)
+                        || (section.Id == StateSectionIds.Options && section.Version <= 10);
+                    if (!supportedVersion)
+                    {
+                        throw new InvalidStateException($"Unsupported section {section.Id} version {section.Version}.");
+                    }
                 }
             }
 

@@ -682,8 +682,10 @@ records that. JSON fields: `ok`, `patch`, `source`, `format`, `patchBytes`, `sou
 
 `patch` manages per-game in-memory patch documents under `patches/`. The source image is
 never modified and no patched image is written. `--game` accepts a game ID or a disc
-path; the path is opened only to compute the 3DO game ID. `--global` writes
-`global.json`; `--games ID1,ID2` restricts a global entry to those games. Imported files
+path; the path is opened only to compute the 3DO game ID. `--global` writes or updates
+`global.json`; per-game enable/disable/remove operations only touch the game document
+and never fall back to mutating a shared global entry, so use `--global` to change one.
+`--games ID1,ID2` restricts a global entry to those games. Imported files
 are copied to `patches/files/<sha256>.<ext>` and are verified against the recorded
 SHA-256 before every apply. `--sha256` verifies a downloaded patch before import.
 
@@ -1529,6 +1531,9 @@ Options:
   negotiated independently for joins).
 - `--auto-delay` / `--no-auto-delay`: let the join raise the delay from the measured
   handshake RTT before the first state transfer and on each reconnect (default enabled).
+  When the final profile changes, the host distributes the complete per-player profile
+  to every player and spectator before sending the state, so all peers use matching
+  future-window limits for three/four-player sessions.
 - `--frames <n>`: frames to execute (default 3600).
 - `--input-script <path>`: local player's deterministic input script.
 - `--reconnect-timeout <seconds>`: reconnect/listen deadline (default 30; 0 disables the

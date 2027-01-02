@@ -59,7 +59,27 @@ internal sealed class RcOperand
             case RcOperandType.Float:
                 return left.Double.Equals(right.Double);
             case RcOperandType.Recall:
-                return ReferenceEquals(left.MemRef, right.MemRef);
+                if (left.MemRefAccessType != right.MemRefAccessType)
+                {
+                    return false;
+                }
+
+                switch (left.MemRefAccessType)
+                {
+                    case RcOperandType.Const:
+                        return left.Num == right.Num;
+                    case RcOperandType.Float:
+                        return left.Double.Equals(right.Double);
+                    default:
+                        if (left.MemRef is null || right.MemRef is null)
+                        {
+                            return false;
+                        }
+
+                        break;
+                }
+
+                break;
             case RcOperandType.Func:
                 return false;
         }

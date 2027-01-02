@@ -134,7 +134,7 @@ public static class LibraryQuery
             LibrarySort.MostPlayed => right.PlaytimeSeconds.CompareTo(left.PlaytimeSeconds) is var timeOrder and not 0
                 ? timeOrder
                 : CompareTitles(left, right),
-            LibrarySort.ReleaseYear => CompareYears(right.ReleaseYear, left.ReleaseYear) is var yearOrder and not 0
+            LibrarySort.ReleaseYear => CompareReleaseYears(left.ReleaseYear, right.ReleaseYear) is var yearOrder and not 0
                 ? yearOrder
                 : CompareTitles(left, right),
             LibrarySort.Publisher => CompareText(left.Publisher, right.Publisher) is var publisherOrder and not 0
@@ -238,21 +238,27 @@ public static class LibraryQuery
             : right.LastPlayedUtc.Value.CompareTo(left.LastPlayedUtc.Value);
     }
 
-    private static int CompareYears(string left, string right)
+    private static int CompareReleaseYears(string left, string right)
     {
         var hasLeft = int.TryParse(left, NumberStyles.Integer, CultureInfo.InvariantCulture, out var leftYear);
         var hasRight = int.TryParse(right, NumberStyles.Integer, CultureInfo.InvariantCulture, out var rightYear);
-        if (hasLeft && hasRight)
+        if (!hasLeft && !hasRight)
         {
-            return leftYear.CompareTo(rightYear);
+            return 0;
         }
 
-        if (hasLeft)
+        if (!hasLeft)
+        {
+            return 1;
+        }
+
+        if (!hasRight)
         {
             return -1;
         }
 
-        return hasRight ? 1 : 0;
+        // Newest first; entries without a year still sort after dated entries.
+        return rightYear.CompareTo(leftYear);
     }
 
     private static int CompareCompletion(GameLibraryEntry left, GameLibraryEntry right)

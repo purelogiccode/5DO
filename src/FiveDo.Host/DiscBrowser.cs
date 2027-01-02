@@ -328,8 +328,11 @@ public sealed class DiscBrowser : IDisposable
             sanitized = "_";
         }
 
-        var stem = Path.GetFileNameWithoutExtension(sanitized);
-        if (IsReservedDeviceName(stem))
+        // Windows treats the base name before the first dot as the device name, so
+        // CON.foo.bar is reserved just like CON.bar.
+        int dot = sanitized.IndexOf('.');
+        var stem = dot >= 0 ? sanitized[..dot] : sanitized;
+        if (IsReservedDeviceName(stem.TrimEnd(' ')))
         {
             sanitized = "_" + sanitized;
         }
@@ -522,11 +525,13 @@ public sealed class DiscBrowser : IDisposable
         {
             Directory.CreateDirectory(target);
             directories++;
+            var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (DiscBrowserNode child in node.Children)
             {
+                string childName = AllocateUniqueName(SanitizeFileName(child.Name), usedNames);
                 var childRelative = relativePath.Length == 0
-                    ? SanitizeFileName(child.Name)
-                    : Path.Combine(relativePath, SanitizeFileName(child.Name));
+                    ? childName
+                    : Path.Combine(relativePath, childName);
                 ExtractNode(child, root, childRelative, overwrite, ref files, ref directories, ref bytes);
             }
 
@@ -569,6 +574,27 @@ public sealed class DiscBrowser : IDisposable
         }
 
         files++;
+    }
+
+    private static string AllocateUniqueName(string candidate, HashSet<string> usedNames)
+    {
+        if (usedNames.Add(candidate))
+        {
+            return candidate;
+        }
+
+        var stem = Path.GetFileNameWithoutExtension(candidate);
+        var extension = Path.GetExtension(candidate);
+        for (var suffix = 2; ; suffix++)
+        {
+            var unique = string.Create(
+                CultureInfo.InvariantCulture,
+                $"{stem} ({suffix}){extension}");
+            if (usedNames.Add(unique))
+            {
+                return unique;
+            }
+        }
     }
 
     private static void EnsureContained(string root, string target)

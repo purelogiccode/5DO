@@ -115,12 +115,21 @@ public sealed class IpcEndpoint
             return preferred;
         }
 
-        var fallback = Path.Combine(Path.GetTempPath(), "5do-" + scope, "control.sock");
-        if (Encoding.UTF8.GetByteCount(fallback) <= MaxSocketPathBytes)
+        // Fall back to a dedicated owner-only directory under the temporary folder. Never
+        // place the socket directly in the shared temp root: PreparePath hardens the socket
+        // directory, which would otherwise change permissions on the shared temp directory.
+        var tempDirectory = Path.Combine(Path.GetTempPath(), "5do-" + scope);
+        foreach (var socketName in new[] { "control.sock", "c.sock" })
         {
-            return fallback;
+            var fallback = Path.Combine(tempDirectory, socketName);
+            if (Encoding.UTF8.GetByteCount(fallback) <= MaxSocketPathBytes)
+            {
+                return fallback;
+            }
         }
 
-        return Path.Combine(Path.GetTempPath(), "5do-" + scope + ".sock");
+        throw new InvalidOperationException(
+            $"The IPC socket path under '{tempDirectory}' exceeds the {MaxSocketPathBytes}-byte portable limit. "
+            + "Set TMPDIR to a shorter directory.");
     }
 }

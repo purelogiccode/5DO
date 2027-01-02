@@ -582,9 +582,7 @@ public sealed class CoreRunner : IDisposable
                 // counter actually jumped.
                 if (_machine.FramesExecuted != _lastPresentedMachineFrame)
                 {
-                    _lastInputPollTimestamp = 0;
-                    _latency.Reset();
-                    ResetFrameDelayBuffer();
+                    InvalidateLatencyState();
                 }
 
                 lock (_stateGate)
@@ -605,12 +603,6 @@ public sealed class CoreRunner : IDisposable
     {
         Invoke(() =>
         {
-            if (_timestampedPbusSource is null)
-            {
-                _machine.PbusSource = source;
-                return;
-            }
-
             if (source is null)
             {
                 _machine.PbusSource = null;
@@ -671,11 +663,17 @@ public sealed class CoreRunner : IDisposable
                 return;
             }
 
-            Interlocked.Exchange(ref _frames, _machine.FramesExecuted);
+            long restoredFrame = _machine.FramesExecuted;
+            Interlocked.Exchange(ref _frames, restoredFrame);
+            long presented = Interlocked.Read(ref _presentedFrames);
+            if (presented > restoredFrame)
+            {
+                Interlocked.Exchange(ref _presentedFrames, restoredFrame);
+            }
+
             InvalidateLatencyState();
             _frameSink?.Invoke(_machine.Frame);
-            Interlocked.Increment(ref _presentedFrames);
-            _lastPresentedMachineFrame = _machine.FramesExecuted;
+            _lastPresentedMachineFrame = restoredFrame;
             _frameSkipIndex = 0;
             _autoSkipLevel = 0;
             _autoBehindFrames = 0;
@@ -886,13 +884,16 @@ public sealed class CoreRunner : IDisposable
                         bool ranAhead = RunAheadFrame(runAhead, mutedAudio, out long visibleSamples);
                         if (!ranAhead)
                         {
-                            // The snapshot path failed (for example an incompatible
-                            // state section). Fall back to one normal frame so the
-                            // session keeps running, and try again next iteration.
+                            // The snapshot path failed (for example an ODE session blocks
+                            // state capture). Fall back to one normal frame so the session
+                            // keeps running and disable run-ahead instead of retrying the
+                            // rejected snapshot on every frame.
                             long beforeFallback = _machine.AudioSamplesProduced;
                             _machine.RunFrame(false);
                             visibleSamples = _machine.AudioSamplesProduced - beforeFallback;
                             runAhead = 0;
+                            Volatile.Write(ref _runAheadFrames, 0);
+                            Volatile.Write(ref _runAheadAutoDisabled, true);
                         }
 
                         Interlocked.Increment(ref _frames);

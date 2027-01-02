@@ -53,6 +53,7 @@ public sealed class RetroAchievementsService : IDisposable
     private int _frameCounter;
     private int _loadGeneration;
     private DateTime _lastStateRaiseUtc = DateTime.MinValue;
+    private bool _achievementStateDirty;
     private bool _disposed;
 
     /// <summary>Initializes a new instance of the <see cref="RetroAchievementsService"/> class.</summary>
@@ -81,7 +82,7 @@ public sealed class RetroAchievementsService : IDisposable
 
         _memory = memory;
         _logger = logger ?? NullAppLogger.Instance;
-        _settings = settings;
+        _settings = CloneSettings(settings);
         _httpClient = httpClient ?? new HttpClient();
         _ownsHttpClient = httpClient is null;
         _client = new RetroAchievementsClient(settings.Host, _httpClient, logger: _logger);
@@ -692,6 +693,17 @@ public sealed class RetroAchievementsService : IDisposable
                 null,
                 OnRuntimeEvent);
 
+            bool pendingStateRaise;
+            lock (_gate)
+            {
+                pendingStateRaise = _achievementStateDirty;
+            }
+
+            if (pendingStateRaise)
+            {
+                RaiseAchievementState();
+            }
+
             if (++_frameCounter % 30 == 0)
             {
                 string richPresence = runtimeGame.Runtime.GetRichPresence(
@@ -1004,6 +1016,11 @@ public sealed class RetroAchievementsService : IDisposable
         }
         catch (Exception exception)
         {
+            if (!IsCurrentLoad(generation, hash))
+            {
+                return;
+            }
+
             _logger.Error("RetroAchievements failed to load the current game", exception);
             Fail("RetroAchievements failed to load the current game.");
         }
@@ -1299,6 +1316,7 @@ public sealed class RetroAchievementsService : IDisposable
             }
 
             string error = string.Empty;
+            bool rejected = false;
             for (int attempt = 0; attempt < AwardAttempts; attempt++)
             {
                 RaAwardResult result = await _client
@@ -1329,6 +1347,7 @@ public sealed class RetroAchievementsService : IDisposable
                 {
                     if (IsPermanentAwardError(error))
                     {
+                        rejected = true;
                         _pendingUnlocks.Remove(pending.AchievementId, pending.Username, pending.Hardcore);
                         UpdateState(state => state with { PendingUnlocks = _pendingUnlocks.Count });
                     }
@@ -1339,18 +1358,43 @@ public sealed class RetroAchievementsService : IDisposable
                 await Task.Delay(AwardRetryDelayMilliseconds, cancellationToken).ConfigureAwait(false);
             }
 
+            bool persisted = _pendingUnlocks.Contains(
+                pending.AchievementId,
+                pending.Username,
+                pending.Hardcore);
+            if (rejected)
+            {
+                _logger.WithoutBugReport().Warning(
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"RetroAchievements rejected achievement {pending.AchievementId}: {error}"));
+                Notify(new AchievementNotification
+                {
+                    Kind = AchievementNotificationKind.Error,
+                    Title = "RetroAchievements",
+                    Message = string.IsNullOrWhiteSpace(error)
+                        ? $"Achievement {pending.AchievementId} was rejected by RetroAchievements."
+                        : $"{error} The unlock was rejected.",
+                    AchievementId = pending.AchievementId,
+                    Hardcore = pending.Hardcore,
+                });
+                return;
+            }
+
             _logger.WithoutBugReport().Warning(
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"RetroAchievements could not award achievement {pending.AchievementId}; it remains queued: {error}"));
+                    $"RetroAchievements could not award achievement {pending.AchievementId}; "
+                    + $"{(persisted ? "it remains queued" : "it could not be queued")}: {error}"));
 
+            string outcome = persisted ? "The unlock remains queued." : "The unlock could not be queued.";
             Notify(new AchievementNotification
             {
                 Kind = AchievementNotificationKind.Error,
                 Title = "RetroAchievements",
                 Message = string.IsNullOrWhiteSpace(error)
-                    ? $"Achievement {pending.AchievementId} could not be synced and remains queued."
-                    : $"{error} The unlock remains queued.",
+                    ? $"Achievement {pending.AchievementId} could not be synced. {outcome}"
+                    : $"{error} {outcome}",
                 AchievementId = pending.AchievementId,
                 Hardcore = pending.Hardcore,
             });
@@ -1360,7 +1404,15 @@ public sealed class RetroAchievementsService : IDisposable
         }
         catch (Exception exception)
         {
-            _logger.Error("RetroAchievements award request failed; the unlock remains queued", exception);
+            bool persisted = _pendingUnlocks.Contains(
+                pending.AchievementId,
+                pending.Username,
+                pending.Hardcore);
+            _logger.Error(
+                persisted
+                    ? "RetroAchievements award request failed; the unlock remains queued"
+                    : "RetroAchievements award request failed; the unlock could not be queued",
+                exception);
         }
         finally
         {
@@ -1543,9 +1595,11 @@ public sealed class RetroAchievementsService : IDisposable
         {
             if (!force && (now - _lastStateRaiseUtc).TotalMilliseconds < 250)
             {
+                _achievementStateDirty = true;
                 return;
             }
 
+            _achievementStateDirty = false;
             _lastStateRaiseUtc = now;
             achievements = BuildAchievementState(_entries);
             leaderboards = BuildLeaderboardState(_leaderboards);

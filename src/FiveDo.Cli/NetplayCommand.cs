@@ -188,431 +188,493 @@ internal static class NetplayCommand
             return FailedResult(options, "Three/four-player and spectator sessions require --lobby.");
         }
 
-        int expectedLeaves = (playerCount - 1) + spectatorCount;
-        LobbyNetplaySession? lobbySession = null;
-        if (lobbyRoom is not null)
+        try
         {
-            if (lobbyRoom.Room.ControlRelay.Port == 0)
+            int expectedLeaves = (playerCount - 1) + spectatorCount;
+            LobbyNetplaySession? lobbySession = null;
+            if (lobbyRoom is not null)
             {
-                return FailedResult(
-                    options,
-                    "The lobby did not allocate a TCP control relay.",
-                    roomCode: lobbyRoom.Room.JoinCode);
-            }
-
-            try
-            {
-                lobbySession = LobbyNetplaySession.ForHost(
-                    lobbyClient!.BaseUri,
-                    lobbyRoom,
-                    options.LobbyMode,
-                    TimeSpan.FromSeconds(options.LobbyDirectTimeoutSeconds),
-                    options.AllowInsecureLobby);
-            }
-            catch (Exception exception) when (exception is FormatException or ArgumentException)
-            {
-                return FailedResult(
-                    options,
-                    $"Lobby room data is invalid: {exception.Message}",
-                    roomCode: lobbyRoom.Room.JoinCode);
-            }
-        }
-
-        using var listener = new NetplayControlListener(lobbyRoom is null ? options.Port : 0);
-        int port = lobbyRoom?.Room.ControlRelay.Port ?? listener.LocalEndPoint.Port;
-        using IDiscSource disc = DiscImageFactory.Open(options.DiscPath, logger: Program.Logger);
-        FiveDoMachine machine = CreateMachine(bios1, bios2, disc, tuning);
-        ulong sessionId = CreateSessionId();
-        var totalFrames = 0L;
-        var reconnects = 0;
-        var bytesSent = 0L;
-        var bytesReceived = 0L;
-        var lastFrame = 0L;
-        var initialStartFrame = -1L;
-        var lastHash = 0u;
-        var lastAudioHash = 0u;
-        var transport = "direct";
-        var sessionDelay = options.InputDelay;
-        string? failure = null;
-        using var chat = new CliChatRelay();
-        if (lobbyRoom is null)
-        {
-            Console.Error.WriteLine($"5DO netplay host listening on TCP/UDP port {port}.");
-        }
-        else
-        {
-            string target = playerCount == 2 && spectatorCount == 0
-                ? "share the join code with player 2."
-                : $"share the join code; waiting for {playerCount - 1} player(s)"
-                    + (spectatorCount > 0 ? $" and {spectatorCount} spectator(s)." : ".");
-            Console.Error.WriteLine($"5DO netplay lobby: room {lobbyRoom.Room.JoinCode}; {target}");
-        }
-
-        while (totalFrames < options.Frames)
-        {
-            NetplayControlChannel[] controls;
-            try
-            {
-                using var accept = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
-                accept.CancelAfter(ControlTimeout(options));
-                controls = await ConnectHostControlsAsync(
-                        listener,
-                        lobbyRoom,
-                        lobbySession,
-                        expectedLeaves,
+                if (lobbyRoom.Room.ControlRelay.Port == 0)
+                {
+                    return FailedResult(
                         options,
-                        accept.Token)
-                    .ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                failure = "Timed out waiting for joining peers.";
-                break;
-            }
-            catch (Exception exception) when (exception is SocketException
-                or IOException
-                or InvalidDataException
-                or ArgumentException)
-            {
-                failure = $"Could not connect to the lobby control relay: {exception.Message}";
-                break;
-            }
-
-            var leaves = new List<HostLeafControl>();
-            byte[] playerDelays = new byte[playerCount];
-            using var controlDeadline = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
-            controlDeadline.CancelAfter(ControlTimeout(options));
-            CancellationToken controlToken = controlDeadline.Token;
-            try
-            {
-                playerDelays[0] = options.InputDelay;
-                bool handshakeOk = true;
-                foreach (NetplayControlChannel control in controls)
-                {
-                    byte[]? payload = await control.ReceiveAsync(controlToken).ConfigureAwait(false);
-                    if (payload is null
-                        || !NetplayControlCodec.TryDecodeJoinRequest(payload, out NetplayJoinRequest request))
-                    {
-                        failure = "A joining peer sent an invalid control request.";
-                        handshakeOk = false;
-                        break;
-                    }
-
-                    bool slotSpectator = lobbySession is not null
-                        ? LobbyProtocol.IsSpectatorSlot(control.PeerSlot)
-                        : false;
-                    if (request.ContentHash != contentHash
-                        || request.PlayerCount != playerCount
-                        || !string.Equals(request.DiscId, discId, StringComparison.Ordinal)
-                        || request.Spectator != slotSpectator)
-                    {
-                        await SendResponseAsync(
-                                control,
-                                new NetplayJoinResponse(
-                                    false,
-                                    NetplayControlReason.ContentMismatch,
-                                    sessionId,
-                                    contentHash,
-                                    0,
-                                    0,
-                                    (byte)playerCount,
-                                    "BIOS, disc, tuning, player count, or role does not match."),
-                                controlToken)
-                            .ConfigureAwait(false);
-                        failure = "A joining peer does not match this BIOS, disc, tuning, or role.";
-                        handshakeOk = false;
-                        break;
-                    }
-
-                    if (leaves.Exists(leaf => leaf.Slot == control.PeerSlot))
-                    {
-                        failure = "A duplicate peer slot connected to the control relay.";
-                        handshakeOk = false;
-                        break;
-                    }
-
-                    leaves.Add(new HostLeafControl(control, control.PeerSlot, request, slotSpectator));
+                        "The lobby did not allocate a TCP control relay.",
+                        roomCode: lobbyRoom.Room.JoinCode);
                 }
 
-                if (!handshakeOk)
-                {
-                    break;
-                }
-
-                for (var slot = 1; slot < playerCount; slot++)
-                {
-                    HostLeafControl? leaf = leaves.Find(item => !item.IsSpectator && item.Slot == slot);
-                    if (leaf is null)
-                    {
-                        failure = $"Player slot {slot} did not join the room.";
-                        handshakeOk = false;
-                        break;
-                    }
-
-                    playerDelays[slot] = NetplayDelayNegotiation.Resolve(
-                        options.InputDelay,
-                        leaf.Request.InputDelay,
-                        autoTune: options.AutoDelay || leaf.Request.AutoDelay);
-                }
-
-                if (!handshakeOk)
-                {
-                    break;
-                }
-
-                if (leaves.FindAll(static leaf => leaf.IsSpectator).Count != spectatorCount)
-                {
-                    failure = "The expected spectator connections did not join the room.";
-                    break;
-                }
-
-                foreach (HostLeafControl leaf in leaves)
-                {
-                    byte delay = leaf.IsSpectator ? (byte)0 : playerDelays[leaf.Slot];
-                    var response = new NetplayJoinResponse(
-                        true,
-                        NetplayControlReason.Accepted,
-                        sessionId,
-                        contentHash,
-                        machine.FramesExecuted,
-                        delay,
-                        (byte)playerCount,
-                        string.Empty)
-                    {
-                        PlayerInputDelays = playerDelays,
-                    };
-                    await SendResponseAsync(leaf.Control, response, controlToken).ConfigureAwait(false);
-                    bytesSent += NetplayControlCodec.Encode(response).Length;
-                    if (!leaf.IsSpectator)
-                    {
-                        sessionDelay = delay;
-                    }
-                }
-
-                foreach (HostLeafControl leaf in leaves)
-                {
-                    if (leaf.IsSpectator || !leaf.Request.AutoDelay)
-                    {
-                        continue;
-                    }
-
-                    byte[]? delayPayload = await ReceiveControlAsync(
-                            leaf.Control,
-                            TimeSpan.FromSeconds(5),
-                            controlToken)
-                        .ConfigureAwait(false);
-                    bytesReceived += delayPayload?.Length ?? 0;
-                    if (delayPayload is null
-                        || !NetplayControlCodec.TryDecodeDelayRequest(
-                            delayPayload,
-                            out NetplayDelayMessage delayRequest))
-                    {
-                        failure = "A joining peer did not complete the delay negotiation.";
-                        handshakeOk = false;
-                        break;
-                    }
-
-                    byte finalDelay = playerCount == 2
-                        ? NetplayDelayNegotiation.Resolve(
-                            Math.Max(playerDelays[0], playerDelays[1]),
-                            delayRequest.Frames,
-                            autoTune: true)
-                        : playerDelays[leaf.Slot];
-                    if (playerCount == 2)
-                    {
-                        playerDelays[0] = finalDelay;
-                        playerDelays[1] = finalDelay;
-                        sessionDelay = finalDelay;
-                    }
-                    else
-                    {
-                        finalDelay = playerDelays[leaf.Slot];
-                    }
-
-                    byte[] delayResponse = NetplayControlCodec.EncodeDelayResponse(
-                        new NetplayDelayMessage(finalDelay));
-                    await leaf.Control.SendAsync(delayResponse, controlToken).ConfigureAwait(false);
-                    bytesSent += delayResponse.Length;
-                }
-
-                if (!handshakeOk)
-                {
-                    break;
-                }
-
-                NetplayStateMessage state;
                 try
                 {
-                    state = NetplayStateTransfer.Capture(machine, discId);
+                    lobbySession = LobbyNetplaySession.ForHost(
+                        lobbyClient!.BaseUri,
+                        lobbyRoom,
+                        options.LobbyMode,
+                        TimeSpan.FromSeconds(options.LobbyDirectTimeoutSeconds),
+                        options.AllowInsecureLobby);
                 }
-                catch (Exception exception) when (exception is IOException
-                    or InvalidOperationException
+                catch (Exception exception) when (exception is FormatException or ArgumentException)
+                {
+                    return FailedResult(
+                        options,
+                        $"Lobby room data is invalid: {exception.Message}",
+                        roomCode: lobbyRoom.Room.JoinCode);
+                }
+            }
+
+            using var listener = new NetplayControlListener(lobbyRoom is null ? options.Port : 0);
+            int port = lobbyRoom?.Room.ControlRelay.Port ?? listener.LocalEndPoint.Port;
+            using IDiscSource disc = DiscImageFactory.Open(options.DiscPath, logger: Program.Logger);
+            FiveDoMachine machine = CreateMachine(bios1, bios2, disc, tuning);
+            ulong sessionId = CreateSessionId();
+            var totalFrames = 0L;
+            var reconnects = 0;
+            var bytesSent = 0L;
+            var bytesReceived = 0L;
+            var lastFrame = 0L;
+            var initialStartFrame = -1L;
+            var lastHash = 0u;
+            var lastAudioHash = 0u;
+            var transport = "direct";
+            var sessionDelay = options.InputDelay;
+            string? failure = null;
+            using var chat = new CliChatRelay();
+            if (lobbyRoom is null)
+            {
+                Console.Error.WriteLine($"5DO netplay host listening on TCP/UDP port {port}.");
+            }
+            else
+            {
+                string target = playerCount == 2 && spectatorCount == 0
+                    ? "share the join code with player 2."
+                    : $"share the join code; waiting for {playerCount - 1} player(s)"
+                        + (spectatorCount > 0 ? $" and {spectatorCount} spectator(s)." : ".");
+                Console.Error.WriteLine($"5DO netplay lobby: room {lobbyRoom.Room.JoinCode}; {target}");
+            }
+
+            while (totalFrames < options.Frames)
+            {
+                NetplayControlChannel[] controls;
+                try
+                {
+                    using var accept = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+                    accept.CancelAfter(ControlTimeout(options));
+                    controls = await ConnectHostControlsAsync(
+                            listener,
+                            lobbyRoom,
+                            lobbySession,
+                            expectedLeaves,
+                            options,
+                            accept.Token)
+                        .ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    failure = "Timed out waiting for joining peers.";
+                    break;
+                }
+                catch (Exception exception) when (exception is SocketException
+                    or IOException
+                    or InvalidDataException
                     or ArgumentException)
                 {
-                    failure = $"The hosting state could not be captured: {exception.Message}";
+                    failure = $"Could not connect to the lobby control relay: {exception.Message}";
                     break;
                 }
 
-                if (initialStartFrame < 0)
+                var leaves = new List<HostLeafControl>();
+                byte[] playerDelays = new byte[playerCount];
+                using var controlDeadline = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+                controlDeadline.CancelAfter(ControlTimeout(options));
+                CancellationToken controlToken = controlDeadline.Token;
+                try
                 {
-                    initialStartFrame = state.StartFrame;
-                }
-
-                byte[] statePayload = NetplayControlCodec.Encode(state);
-                bool allAcked = true;
-                foreach (HostLeafControl leaf in leaves)
-                {
-                    await leaf.Control.SendAsync(statePayload, controlToken).ConfigureAwait(false);
-                    bytesSent += statePayload.Length;
-                    byte[]? ackPayload = await leaf.Control.ReceiveAsync(controlToken).ConfigureAwait(false);
-                    bytesReceived += ackPayload?.Length ?? 0;
-                    if (ackPayload is null
-                        || !NetplayControlCodec.TryDecodeStateAck(ackPayload, out NetplayStateAck ack)
-                        || !ack.Ok
-                        || ack.StartFrame != state.StartFrame
-                        || ack.FrameHash != state.FrameHash)
+                    playerDelays[0] = options.InputDelay;
+                    bool handshakeOk = true;
+                    foreach (NetplayControlChannel control in controls)
                     {
-                        failure = ackPayload is null
-                            ? "A joining peer closed the control channel during state sync."
-                            : "A joining peer rejected or mis-validated the transferred state.";
-                        allAcked = false;
+                        byte[]? payload = await control.ReceiveAsync(controlToken).ConfigureAwait(false);
+                        bytesReceived += payload?.Length ?? 0;
+                        if (payload is null
+                            || !NetplayControlCodec.TryDecodeJoinRequest(payload, out NetplayJoinRequest request))
+                        {
+                            failure = "A joining peer sent an invalid control request.";
+                            handshakeOk = false;
+                            break;
+                        }
+
+                        bool slotSpectator = lobbySession is not null
+                            ? LobbyProtocol.IsSpectatorSlot(control.PeerSlot)
+                            : false;
+                        if (request.ContentHash != contentHash
+                            || request.PlayerCount != playerCount
+                            || !string.Equals(request.DiscId, discId, StringComparison.Ordinal)
+                            || request.Spectator != slotSpectator)
+                        {
+                            bytesSent += await SendResponseAsync(
+                                    control,
+                                    new NetplayJoinResponse(
+                                        false,
+                                        NetplayControlReason.ContentMismatch,
+                                        sessionId,
+                                        contentHash,
+                                        0,
+                                        0,
+                                        (byte)playerCount,
+                                        "BIOS, disc, tuning, player count, or role does not match."),
+                                    controlToken)
+                                .ConfigureAwait(false);
+                            failure = "A joining peer does not match this BIOS, disc, tuning, or role.";
+                            handshakeOk = false;
+                            break;
+                        }
+
+                        if (leaves.Exists(leaf => leaf.Slot == control.PeerSlot))
+                        {
+                            failure = "A duplicate peer slot connected to the control relay.";
+                            handshakeOk = false;
+                            break;
+                        }
+
+                        leaves.Add(new HostLeafControl(control, control.PeerSlot, request, slotSpectator));
+                    }
+
+                    if (!handshakeOk)
+                    {
                         break;
+                    }
+
+                    for (var slot = 1; slot < playerCount; slot++)
+                    {
+                        HostLeafControl? leaf = leaves.Find(item => !item.IsSpectator && item.Slot == slot);
+                        if (leaf is null)
+                        {
+                            failure = $"Player slot {slot} did not join the room.";
+                            handshakeOk = false;
+                            break;
+                        }
+
+                        playerDelays[slot] = NetplayDelayNegotiation.Resolve(
+                            options.InputDelay,
+                            leaf.Request.InputDelay,
+                            autoTune: options.AutoDelay || leaf.Request.AutoDelay);
+                    }
+
+                    if (!handshakeOk)
+                    {
+                        break;
+                    }
+
+                    if (leaves.FindAll(static leaf => leaf.IsSpectator).Count != spectatorCount)
+                    {
+                        failure = "The expected spectator connections did not join the room.";
+                        break;
+                    }
+
+                    byte[] initialPlayerDelays = (byte[])playerDelays.Clone();
+                    foreach (HostLeafControl leaf in leaves)
+                    {
+                        byte delay = leaf.IsSpectator ? (byte)0 : playerDelays[leaf.Slot];
+                        var response = new NetplayJoinResponse(
+                            true,
+                            NetplayControlReason.Accepted,
+                            sessionId,
+                            contentHash,
+                            machine.FramesExecuted,
+                            delay,
+                            (byte)playerCount,
+                            string.Empty)
+                        {
+                            PlayerInputDelays = playerDelays,
+                        };
+                        bytesSent += await SendResponseAsync(leaf.Control, response, controlToken)
+                            .ConfigureAwait(false);
+                        if (!leaf.IsSpectator)
+                        {
+                            sessionDelay = delay;
+                        }
+                    }
+
+                    var delayRequests = new List<(HostLeafControl Leaf, byte Requested)>();
+                    foreach (HostLeafControl leaf in leaves)
+                    {
+                        if (leaf.IsSpectator || !leaf.Request.AutoDelay)
+                        {
+                            continue;
+                        }
+
+                        byte[]? delayPayload = await ReceiveControlAsync(
+                                leaf.Control,
+                                TimeSpan.FromSeconds(5),
+                                controlToken)
+                            .ConfigureAwait(false);
+                        bytesReceived += delayPayload?.Length ?? 0;
+                        if (delayPayload is null
+                            || !NetplayControlCodec.TryDecodeDelayRequest(
+                                delayPayload,
+                                out NetplayDelayMessage delayRequest))
+                        {
+                            failure = "A joining peer did not complete the delay negotiation.";
+                            handshakeOk = false;
+                            break;
+                        }
+
+                        delayRequests.Add((leaf, delayRequest.Frames));
+                    }
+
+                    if (!handshakeOk)
+                    {
+                        break;
+                    }
+
+                    foreach ((HostLeafControl leaf, byte requested) in delayRequests)
+                    {
+                        if (playerCount == 2)
+                        {
+                            byte symmetric = NetplayDelayNegotiation.Resolve(
+                                Math.Max(playerDelays[0], playerDelays[1]),
+                                requested,
+                                autoTune: true);
+                            playerDelays[0] = symmetric;
+                            playerDelays[1] = symmetric;
+                        }
+                        else
+                        {
+                            playerDelays[leaf.Slot] = NetplayDelayNegotiation.Resolve(
+                                playerDelays[leaf.Slot],
+                                requested,
+                                autoTune: true);
+                        }
+                    }
+
+                    foreach ((HostLeafControl leaf, _) in delayRequests)
+                    {
+                        byte finalDelay = playerCount == 2
+                            ? playerDelays[0]
+                            : playerDelays[leaf.Slot];
+                        byte[] delayResponse = NetplayControlCodec.EncodeDelayResponse(
+                            new NetplayDelayMessage(finalDelay));
+                        await leaf.Control.SendAsync(delayResponse, controlToken).ConfigureAwait(false);
+                        bytesSent += delayResponse.Length;
+                    }
+
+                    bool profileChanged = false;
+                    for (var slot = 0; slot < playerDelays.Length; slot++)
+                    {
+                        if (playerDelays[slot] != initialPlayerDelays[slot])
+                        {
+                            profileChanged = true;
+                            break;
+                        }
+                    }
+
+                    if (profileChanged)
+                    {
+                        byte[] profilePayload = NetplayControlCodec.EncodeDelayProfile(playerDelays);
+                        foreach (HostLeafControl leaf in leaves)
+                        {
+                            // In a two-player session the symmetric DelayResponse already
+                            // updated the negotiating player's profile. Three/four-player
+                            // sessions and spectators need the complete final profile.
+                            if (playerCount == 2
+                                && delayRequests.Exists(item => ReferenceEquals(item.Leaf, leaf)))
+                            {
+                                continue;
+                            }
+
+                            await leaf.Control.SendAsync(profilePayload, controlToken)
+                                .ConfigureAwait(false);
+                            bytesSent += profilePayload.Length;
+                        }
+                    }
+
+                    if (!handshakeOk)
+                    {
+                        break;
+                    }
+
+                    // The host reports its own local input delay, matching the join side's
+                    // per-player delay report for three/four-player sessions.
+                    sessionDelay = playerDelays[0];
+
+                    NetplayStateMessage state;
+                    try
+                    {
+                        state = NetplayStateTransfer.Capture(machine, discId);
+                    }
+                    catch (Exception exception) when (exception is IOException
+                        or InvalidOperationException
+                        or ArgumentException)
+                    {
+                        failure = $"The hosting state could not be captured: {exception.Message}";
+                        break;
+                    }
+
+                    if (initialStartFrame < 0)
+                    {
+                        initialStartFrame = state.StartFrame;
+                    }
+
+                    byte[] statePayload = NetplayControlCodec.Encode(state);
+                    bool allAcked = true;
+                    foreach (HostLeafControl leaf in leaves)
+                    {
+                        await leaf.Control.SendAsync(statePayload, controlToken).ConfigureAwait(false);
+                        bytesSent += statePayload.Length;
+                        byte[]? ackPayload = await leaf.Control.ReceiveAsync(controlToken).ConfigureAwait(false);
+                        bytesReceived += ackPayload?.Length ?? 0;
+                        if (ackPayload is null
+                            || !NetplayControlCodec.TryDecodeStateAck(ackPayload, out NetplayStateAck ack)
+                            || !ack.Ok
+                            || ack.StartFrame != state.StartFrame
+                            || ack.FrameHash != state.FrameHash)
+                        {
+                            failure = ackPayload is null
+                                ? "A joining peer closed the control channel during state sync."
+                                : "A joining peer rejected or mis-validated the transferred state.";
+                            allAcked = false;
+                            break;
+                        }
+                    }
+
+                    if (!allAcked)
+                    {
+                        break;
+                    }
+
+                    lastFrame = state.StartFrame;
+                    lastHash = state.FrameHash;
+                    failure = null;
+                    Console.Error.WriteLine(
+                        $"5DO netplay host: {playerCount} player(s) and {spectatorCount} spectator(s) "
+                        + $"connected; state at frame {state.StartFrame}, delay {sessionDelay}, "
+                        + $"running {options.Frames - totalFrames} frame(s).");
+                }
+                catch (OperationCanceledException)
+                {
+                    failure = "Timed out during the netplay control handshake.";
+                }
+                catch (Exception exception) when (exception is IOException
+                    or InvalidDataException
+                    or SocketException
+                    or ArgumentException)
+                {
+                    failure = $"Netplay control handshake failed: {exception.Message}";
+                }
+                finally
+                {
+                    foreach (NetplayControlChannel control in controls)
+                    {
+                        control.Dispose();
                     }
                 }
 
-                if (!allAcked)
+                if (failure is not null)
                 {
                     break;
                 }
 
-                lastFrame = state.StartFrame;
-                lastHash = state.FrameHash;
-                failure = null;
-                Console.Error.WriteLine(
-                    $"5DO netplay host: {playerCount} player(s) and {spectatorCount} spectator(s) "
-                    + $"connected; state at frame {state.StartFrame}, delay {sessionDelay}, "
-                    + $"running {options.Frames - totalFrames} frame(s).");
-            }
-            catch (OperationCanceledException)
-            {
-                failure = "Timed out during the netplay control handshake.";
-            }
-            catch (Exception exception) when (exception is IOException
-                or InvalidDataException
-                or SocketException
-                or ArgumentException)
-            {
-                failure = $"Netplay control handshake failed: {exception.Message}";
-            }
-            finally
-            {
-                foreach (NetplayControlChannel control in controls)
+                INetplayTransport rawTransport = lobbyRoom is null
+                    ? new UdpNetplayTransport(port, remote: null, bindAddress: IPAddress.Any)
+                    : CreateLobbyTransport(
+                        lobbyRoom.Room,
+                        lobbyRoom.HostToken,
+                        0,
+                        options);
+                LobbyNetplayTransport? lobbyTransport = rawTransport as LobbyNetplayTransport;
+                using INetplayTransport packetTransport = rawTransport;
+                using INetplayTransport secureTransport = NetplayTransportSecurity.Wrap(
+                    rawTransport,
+                    CreateSecurityContext(
+                        options,
+                        localSlot: 0,
+                        defaultRemoteSlot: 1,
+                        playerCount,
+                        isSpectator: false,
+                        lobbySession?.SecretKey ?? options.NetKey,
+                        sessionId,
+                        contentHash));
+                using var session = new LockstepSession(
+                    secureTransport,
+                    new NetplayOptions
+                    {
+                        Role = NetplayRole.Host,
+                        InputDelayFrames = playerDelays[0],
+                        PlayerCount = (byte)playerCount,
+                        LocalSlot = 0,
+                        PlayerInputDelays = playerDelays,
+                        IsSpectator = false,
+                        SessionId = sessionId,
+                        ContentHash = contentHash,
+                        FirstFrame = lastFrame,
+                        CompareAudioHashes = !options.NoAudioHash,
+                        StepTimeout = TimeSpan.FromSeconds(5),
+                    },
+                    localInput);
+                if (!session.StartNegotiated())
                 {
-                    control.Dispose();
+                    failure = session.FailureMessage ?? "The hosting session did not start.";
+                    break;
                 }
-            }
 
-            if (failure is not null)
-            {
-                break;
-            }
-
-            INetplayTransport rawTransport = lobbyRoom is null
-                ? new UdpNetplayTransport(port, remote: null, bindAddress: IPAddress.Any)
-                : CreateLobbyTransport(
-                    lobbyRoom.Room,
-                    lobbyRoom.HostToken,
-                    0,
-                    options);
-            LobbyNetplayTransport? lobbyTransport = rawTransport as LobbyNetplayTransport;
-            using INetplayTransport packetTransport = rawTransport;
-            using INetplayTransport secureTransport = NetplayTransportSecurity.Wrap(
-                rawTransport,
-                CreateSecurityContext(
-                    options,
-                    localSlot: 0,
-                    defaultRemoteSlot: 1,
-                    playerCount,
-                    isSpectator: false,
-                    lobbySession?.SecretKey ?? options.NetKey,
-                    sessionId,
-                    contentHash));
-            using var session = new LockstepSession(
-                secureTransport,
-                new NetplayOptions
+                chat.Attach(session);
+                using var peer = new NetplayMachinePeer(machine, session);
+                long remaining = options.Frames - totalFrames;
+                var run = RunPeer(peer, remaining);
+                totalFrames += run.Frames;
+                lastFrame = run.LastFrame >= 0 ? run.LastFrame : machine.FramesExecuted;
+                if (run.LastFrame >= 0)
                 {
-                    Role = NetplayRole.Host,
-                    InputDelayFrames = playerDelays[0],
-                    PlayerCount = (byte)playerCount,
-                    LocalSlot = 0,
-                    PlayerInputDelays = playerDelays,
-                    IsSpectator = false,
-                    SessionId = sessionId,
-                    ContentHash = contentHash,
-                    FirstFrame = lastFrame,
-                    CompareAudioHashes = !options.NoAudioHash,
-                    StepTimeout = TimeSpan.FromSeconds(5),
-                },
-                localInput);
-            if (!session.StartNegotiated())
-            {
-                failure = session.FailureMessage ?? "The hosting session did not start.";
-                break;
+                    lastHash = run.LastFrameHash;
+                    lastAudioHash = run.LastAudioHash;
+                }
+
+                bytesSent += session.Metrics.BytesSent;
+                bytesReceived += session.Metrics.BytesReceived;
+                if (lobbyTransport is not null)
+                {
+                    transport = FormatTransport(lobbyTransport.TransportMode);
+                }
+
+                if (run.Completed)
+                {
+                    break;
+                }
+
+                failure = run.Failure;
+                if (run.SessionState == NetplaySessionState.Desynchronized
+                    || options.ReconnectTimeoutSeconds == 0)
+                {
+                    break;
+                }
+
+                reconnects++;
+                Console.Error.WriteLine(
+                    $"5DO netplay host: connection lost at frame {lastFrame}; waiting for reconnect.");
             }
 
-            chat.Attach(session);
-            using var peer = new NetplayMachinePeer(machine, session);
-            long remaining = options.Frames - totalFrames;
-            var run = RunPeer(peer, remaining);
-            totalFrames += run.Frames;
-            lastFrame = run.LastFrame >= 0 ? run.LastFrame : machine.FramesExecuted;
-            lastHash = run.LastFrameHash;
-            lastAudioHash = run.LastAudioHash;
-            bytesSent += session.Metrics.BytesSent;
-            bytesReceived += session.Metrics.BytesReceived;
-            if (lobbyTransport is not null)
-            {
-                transport = FormatTransport(lobbyTransport.TransportMode);
-            }
-
-            if (run.Completed)
-            {
-                break;
-            }
-
-            failure = run.Failure;
-            if (run.SessionState == NetplaySessionState.Desynchronized
-                || options.ReconnectTimeoutSeconds == 0)
-            {
-                break;
-            }
-
-            reconnects++;
-            Console.Error.WriteLine(
-                $"5DO netplay host: connection lost at frame {lastFrame}; waiting for reconnect.");
+            return new NetplayRunResult(
+                failure is null && totalFrames == options.Frames,
+                port,
+                totalFrames,
+                initialStartFrame >= 0 ? initialStartFrame : lastFrame,
+                sessionId,
+                lastHash,
+                lastAudioHash,
+                reconnects,
+                bytesSent,
+                bytesReceived,
+                failure,
+                options.LobbyUrl ?? string.Empty,
+                lobbyRoom?.Room.JoinCode ?? string.Empty,
+                transport,
+                sessionDelay);
         }
-
-        if (lobbyClient is not null && lobbyRoom is not null)
+        finally
         {
-            await CloseLobbyRoomAsync(lobbyClient, lobbyRoom).ConfigureAwait(false);
+            if (lobbyClient is not null && lobbyRoom is not null)
+            {
+                await CloseLobbyRoomAsync(lobbyClient, lobbyRoom).ConfigureAwait(false);
+            }
         }
-
-        return new NetplayRunResult(
-            failure is null && totalFrames == options.Frames,
-            port,
-            totalFrames,
-            initialStartFrame >= 0 ? initialStartFrame : lastFrame,
-            sessionId,
-            lastHash,
-            lastAudioHash,
-            reconnects,
-            bytesSent,
-            bytesReceived,
-            failure,
-            options.LobbyUrl ?? string.Empty,
-            lobbyRoom?.Room.JoinCode ?? string.Empty,
-            transport,
-            sessionDelay);
     }
 
     private static async Task<NetplayControlChannel[]> ConnectHostControlsAsync(
@@ -911,15 +973,25 @@ internal static class NetplayCommand
                             new NetplayDelayMessage(negotiated));
                         await control.SendAsync(delayPayload, controlToken).ConfigureAwait(false);
                         bytesSent += delayPayload.Length;
-                        byte[]? decision = await ReceiveControlAsync(
-                                control,
-                                TimeSpan.FromSeconds(5),
-                                controlToken)
-                            .ConfigureAwait(false);
+                    }
+
+                    bool awaitingDelayDecision = negotiateDelay;
+                    while (true)
+                    {
+                        byte[]? decision = awaitingDelayDecision
+                            ? await ReceiveControlAsync(
+                                    control,
+                                    TimeSpan.FromSeconds(5),
+                                    controlToken)
+                                .ConfigureAwait(false)
+                            : await control.ReceiveAsync(controlToken).ConfigureAwait(false);
+                        awaitingDelayDecision = false;
                         bytesReceived += decision?.Length ?? 0;
                         if (decision is null)
                         {
-                            failure = "The hosting peer closed the control channel during delay negotiation.";
+                            failure = negotiateDelay
+                                ? "The hosting peer closed the control channel during delay negotiation."
+                                : "The hosting peer did not send a readable state.";
                             break;
                         }
 
@@ -937,41 +1009,54 @@ internal static class NetplayCommand
                             {
                                 playerDelays[localSlot] = sessionDelay;
                             }
+
+                            continue;
                         }
-                        else if (NetplayControlCodec.TryDecodeState(
+
+                        if (NetplayControlCodec.TryDecodeDelayProfile(
                             decision,
-                            out NetplayStateMessage? earlyState)
-                            && earlyState is not null)
+                            out byte[] profile))
+                        {
+                            if (profile.Length != playerCount)
+                            {
+                                failure = "The hosting peer sent an invalid per-player delay profile.";
+                                break;
+                            }
+
+                            playerDelays = profile;
+                            if (!spectator)
+                            {
+                                sessionDelay = playerDelays[localSlot];
+                            }
+
+                            continue;
+                        }
+
+                        if (NetplayControlCodec.TryDecodeState(decision, out NetplayStateMessage? decoded)
+                            && decoded is not null)
                         {
                             // A host that predates delay negotiation sends the state immediately.
-                            state = earlyState;
-                        }
-                        else
-                        {
-                            failure = "The hosting peer sent an invalid delay response.";
+                            state = decoded;
                             break;
                         }
+
+                        failure = negotiateDelay
+                            ? "The hosting peer sent an invalid delay response."
+                            : "The hosting peer did not send a readable state.";
+                        break;
                     }
 
                     if (state is null)
                     {
-                        byte[]? statePayload = await control.ReceiveAsync(controlToken)
-                            .ConfigureAwait(false);
-                        bytesReceived += statePayload?.Length ?? 0;
-                        if (statePayload is null
-                            || !NetplayControlCodec.TryDecodeState(statePayload, out state)
-                            || state is null)
-                        {
-                            failure = "The hosting peer did not send a readable state.";
-                            break;
-                        }
+                        break;
                     }
 
                     if (!NetplayStateTransfer.TryApply(machine, state, discId, out string? stateError))
                     {
                         var nack = new NetplayStateAck(state.StartFrame, state.FrameHash, false, stateError ?? "invalid");
-                        await control.SendAsync(NetplayControlCodec.Encode(nack), controlToken)
-                            .ConfigureAwait(false);
+                        byte[] nackPayload = NetplayControlCodec.Encode(nack);
+                        await control.SendAsync(nackPayload, controlToken).ConfigureAwait(false);
+                        bytesSent += nackPayload.Length;
                         failure = stateError;
                         break;
                     }
@@ -1079,8 +1164,12 @@ internal static class NetplayCommand
             var run = RunPeer(peer, remaining, complete: !simulatedExit);
             totalFrames = Math.Min(options.Frames, completedBeforeRun + run.Frames);
             lastFrame = run.LastFrame >= 0 ? run.LastFrame : machine.FramesExecuted;
-            lastHash = run.LastFrameHash;
-            lastAudioHash = run.LastAudioHash;
+            if (run.LastFrame >= 0)
+            {
+                lastHash = run.LastFrameHash;
+                lastAudioHash = run.LastAudioHash;
+            }
+
             bytesSent += session.Metrics.BytesSent;
             bytesReceived += session.Metrics.BytesReceived;
             if (lobbyTransport is not null)
@@ -1266,13 +1355,14 @@ internal static class NetplayCommand
         };
     }
 
-    private static async Task SendResponseAsync(
+    private static async Task<int> SendResponseAsync(
         NetplayControlChannel control,
         NetplayJoinResponse response,
         CancellationToken cancellationToken)
     {
-        await control.SendAsync(NetplayControlCodec.Encode(response), cancellationToken)
-            .ConfigureAwait(false);
+        byte[] payload = NetplayControlCodec.Encode(response);
+        await control.SendAsync(payload, cancellationToken).ConfigureAwait(false);
+        return payload.Length;
     }
 
     private static async Task<byte[]?> ReceiveControlAsync(
@@ -1352,11 +1442,17 @@ internal static class NetplayCommand
     {
         if (IPAddress.TryParse(host, out IPAddress? address))
         {
+            if (address.AddressFamily != AddressFamily.InterNetwork)
+            {
+                throw new ArgumentException("The host address has no IPv4 endpoint.", nameof(host));
+            }
+
             return address;
         }
 
         IPAddress[] addresses = Dns.GetHostAddresses(host);
-        return addresses.First(a => a.AddressFamily == AddressFamily.InterNetwork);
+        return addresses.FirstOrDefault(static candidate => candidate.AddressFamily == AddressFamily.InterNetwork)
+            ?? throw new ArgumentException("The host address has no IPv4 endpoint.", nameof(host));
     }
 
     /// <summary>

@@ -77,6 +77,25 @@ public sealed class DirectInputStateTranslatorTests
         Assert.Equal(0.5f, state.RightStickY);
     }
 
+    [Theory]
+    [InlineData(10000, 10000, -10000, 0f)]
+    [InlineData(-10000, 10000, -10000, 1f)]
+    [InlineData(0, 10000, -10000, 0.5f)]
+    [InlineData(-10000, -10000, 10000, 0f)]
+    [InlineData(10000, -10000, 10000, 1f)]
+    [InlineData(0, -10000, 10000, 0.5f)]
+    public void TriggerNormalizationSupportsBothRestPolarities(
+        int value,
+        int rest,
+        int limit,
+        float expected)
+    {
+        Assert.Equal(
+            expected,
+            DirectInputStateTranslator.NormalizeTrigger(value, rest, limit),
+            3);
+    }
+
     [Fact]
     public void TriggerValues_ReportAnalogValuesWithoutSynthesizingButtonBits()
     {

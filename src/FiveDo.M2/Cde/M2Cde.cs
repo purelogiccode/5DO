@@ -868,12 +868,15 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
                     uint old = _dmaCntl[dmaChannel];
                     uint updated = clear ? old & ~data : data;
                     _dmaCntl[dmaChannel] = updated;
-                    if ((old & DmaReset) == 0 && (updated & DmaReset) != 0)
+                    bool resetTriggered = (old & DmaReset) == 0 && (updated & DmaReset) != 0;
+                    if (resetTriggered)
                     {
                         ResetDma(dmaChannel);
                     }
 
-                    if ((old & DmaCurrentValid) == 0 && (updated & DmaCurrentValid) != 0)
+                    if (!resetTriggered
+                        && (old & DmaCurrentValid) == 0
+                        && (updated & DmaCurrentValid) != 0)
                     {
                         StartDma(dmaChannel);
                     }
@@ -1240,75 +1243,84 @@ public sealed class M2Cde : IM2BusDevice, IM2Stateful
 
     private void StartDma(int channel)
     {
-        _dmaTimers[channel].Schedule(M2Timing.FromNanoseconds(10), (ulong)channel);
-        bool powerBusToBioBus = (_dmaCntl[channel] & DmaDirection) != 0;
-        uint slot = AddressToBioBusSlot(_dmaCbad[channel]);
-        uint setup = _bioSetup[slot];
-        uint cbad = _dmaCbad[channel];
-        uint cpad = _dmaCpad[channel];
-        uint ccnt = _dmaCcnt[channel];
-        if ((setup & DevDataWidth16) != 0)
+        try
         {
-            if ((ccnt & 1) != 0)
+            bool powerBusToBioBus = (_dmaCntl[channel] & DmaDirection) != 0;
+            uint slot = AddressToBioBusSlot(_dmaCbad[channel]);
+            uint setup = _bioSetup[slot];
+            uint cbad = _dmaCbad[channel];
+            uint cpad = _dmaCpad[channel];
+            uint ccnt = _dmaCcnt[channel];
+            if ((setup & DevDataWidth16) != 0)
             {
-                throw new NotSupportedException("M2 CDE 16-bit DMA byte count must be even.");
-            }
-
-            if ((cpad & 1) != 0)
-            {
-                throw new NotSupportedException("M2 CDE 16-bit DMA PowerBus address must be word aligned.");
-            }
-
-            uint bioBusIncrement = (setup & DevReadSetupIo) != 0 ? 0u : 2u;
-            while (ccnt > 0)
-            {
-                if (powerBusToBioBus)
+                if ((ccnt & 1) != 0)
                 {
-                    ushort value = _cpu1Bus.ReadUInt16(cpad);
-                    _cpu1Bus.WriteUInt16(cbad, value);
-                    cpad += 2;
-                    cbad += bioBusIncrement;
-                }
-                else
-                {
-                    ushort value = _cpu1Bus.ReadUInt16(cbad);
-                    _cpu1Bus.WriteUInt16(cpad, value);
-                    cbad += bioBusIncrement;
-                    cpad += 2;
+                    throw new NotSupportedException("M2 CDE 16-bit DMA byte count must be even.");
                 }
 
-                ccnt -= 2;
-                DmaTransferCount++;
+                if ((cpad & 1) != 0)
+                {
+                    throw new NotSupportedException("M2 CDE 16-bit DMA PowerBus address must be word aligned.");
+                }
+
+                uint bioBusIncrement = (setup & DevReadSetupIo) != 0 ? 0u : 2u;
+                while (ccnt > 0)
+                {
+                    if (powerBusToBioBus)
+                    {
+                        ushort value = _cpu1Bus.ReadUInt16(cpad);
+                        _cpu1Bus.WriteUInt16(cbad, value);
+                        cpad += 2;
+                        cbad += bioBusIncrement;
+                    }
+                    else
+                    {
+                        ushort value = _cpu1Bus.ReadUInt16(cbad);
+                        _cpu1Bus.WriteUInt16(cpad, value);
+                        cbad += bioBusIncrement;
+                        cpad += 2;
+                    }
+
+                    ccnt -= 2;
+                    DmaTransferCount++;
+                }
             }
+            else
+            {
+                uint bioBusIncrement = (setup & DevReadSetupIo) != 0 ? 0u : 1u;
+                while (ccnt > 0)
+                {
+                    if (powerBusToBioBus)
+                    {
+                        byte value = _cpu1Bus.ReadByte(cpad);
+                        _cpu1Bus.WriteByte(cbad, value);
+                        cpad += 1;
+                        cbad += bioBusIncrement;
+                    }
+                    else
+                    {
+                        byte value = _cpu1Bus.ReadByte(cbad);
+                        _cpu1Bus.WriteByte(cpad, value);
+                        cbad += bioBusIncrement;
+                        cpad += 1;
+                    }
+
+                    ccnt -= 1;
+                    DmaTransferCount++;
+                }
+            }
+
+            _dmaCbad[channel] = cbad;
+            _dmaCpad[channel] = cpad;
+            _dmaCcnt[channel] = ccnt;
+            _dmaTimers[channel].Schedule(M2Timing.FromNanoseconds(10), (ulong)channel);
         }
-        else
+        catch (NotSupportedException)
         {
-            uint bioBusIncrement = (setup & DevReadSetupIo) != 0 ? 0u : 1u;
-            while (ccnt > 0)
-            {
-                if (powerBusToBioBus)
-                {
-                    byte value = _cpu1Bus.ReadByte(cpad);
-                    _cpu1Bus.WriteByte(cbad, value);
-                    cpad += 1;
-                    cbad += bioBusIncrement;
-                }
-                else
-                {
-                    byte value = _cpu1Bus.ReadByte(cbad);
-                    _cpu1Bus.WriteByte(cpad, value);
-                    cbad += bioBusIncrement;
-                    cpad += 1;
-                }
-
-                ccnt -= 1;
-                DmaTransferCount++;
-            }
+            _dmaCntl[channel] = 0;
+            _dmaTimers[channel].Cancel();
+            throw;
         }
-
-        _dmaCbad[channel] = cbad;
-        _dmaCpad[channel] = cpad;
-        _dmaCcnt[channel] = ccnt;
     }
 
     private static uint AddressToBioBusSlot(uint address)

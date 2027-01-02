@@ -3,7 +3,7 @@
 **Snapshot:** 2027-01-02
 **Release:** v1.28.3 (3DO baseline; crash-report and dependency maintenance)
 **M2 status:** pure C# 3DO M2 sibling core merged into `master` on 2027-01-01 (`research/3do-m2-core` branch merged and deleted); state version 31; desktop/CLI/library/diagnostics/bundle integration shipped; `M2-B` performance gate closed 2027-01-02 (Phase-5 sweep 1.3176x–2.6372x median; post-gate passes `5e634b85`/`d153ff87` 1.3564x–2.9034x median); release-tag five-bundle evidence, cross-platform perf/pacing evidence, and a real-device M2 audio soak remain open.
-**Suite:** 4,193/4,193 (includes 268 M2 tests)
+**Suite:** 4,248/4,248 (includes 276 M2 tests)
 
 This is the single plan and completed-feature record for both the 3DO emulator and the
 `FiveDo.M2` sibling core on `master` (merged from `research/3do-m2-core`). Open work is listed first. Each
@@ -1156,8 +1156,8 @@ Pure C# sibling core under `src/FiveDo.M2` (no C/C++ sidecar or native dependenc
 not extend `FiveDoMachine` or reuse 3DO ARM/CEL types). The branch baseline is
 `d1656570` (2027-01-01), merged with v1.28.3; desktop/CLI/library/diagnostics/bundle
 integration followed on `master` (CI run `53161696145` passed on `c7bb66fb`); 246 M2
-tests, 4,090 solution tests, and state version 30 at merge; current `master` has 268 M2
-tests, 4,193 solution tests, and state version 31 with `M2-B` performance closed on
+tests, 4,090 solution tests, and state version 30 at merge; current `master` has 276 M2
+tests, 4,248 solution tests, and state version 31 with `M2-B` performance closed on
 2027-01-02 (Phase-5 sweep 1.3176x-2.6372x median; post-gate passes
 `5e634b85`/`d153ff87` 1.3564x-2.9034x median). Open follow-up work is
 `M2-A`, `M2-C`, `M2-D`, and `M2-E` in §2.9. Evidence and detailed hardware notes:
@@ -1216,6 +1216,34 @@ ROM/BIOS/CHD/capture data, and clean Debug build/test/format/InspectCode gates.
   partial boot; unsigned `multimega`/`poly-wip4`/`shootr2d` pinned at the retail-RSA
   `Please Wait` screen; `imsa racing.chd` 16-byte dump offset and missing Oldsmobile disc
   1 documented.
+
+### 4.9 Post-v1.28.3 deep review (2027-01-02)
+
+Full-codebase deep review across the 3DO core/CPU/MADAM/DSP, M2 sibling core, host,
+storage, CLI, netplay, frontend, achievements, diagnostics, tools, and
+packaging/workflows. Save-state formats, MAME-pinned M2 frame hashes, and recorded
+compatibility baselines are unchanged; post-v1.28.3 work remains untagged.
+
+- [X] **REV-01 - Full-codebase deep review fixes.** Verified and fixed findings in:
+  M2 CDE DMA validation/rollback, MPEG-16bpp bounds, TE mode/blend/wrap and destination
+  alpha state; CEL pointer latching, CD-DA state bounds, unknown-section policy,
+  `FixMode` validation; rewind/PAL/presented frames/run-ahead/MP4/IPC lifecycle;
+  netplay lobby cleanup, IPv4-only resolution, complete per-player delay-profile
+  distribution and byte accounting; big-endian physical TOC, BIOS/disc sanitization
+  and collision-safe extraction, game-patch ID enforcement and no global-mutation
+  fallback, library release-year sort, `gamedb merge` counts, diagnostics scrub/bounds;
+  RetroAchievements queue/comparison/cancellation and service state; OpenAL silence
+  queuing, DirectInput axis/trigger mapping, crop validation, save-slot/load error
+  reporting, Unix instance-lock and IPC socket hardening; release tag/version
+  validation, Linux package version checks, macOS installer signing/notarization
+  enforcement, deterministic bundle/tarball timestamps, docs-workflow beyond-title
+  checks, and missing `FiveDo.Achievements`/`FiveDo.M2.Benchmarks` lock files.
+  Evidence: Debug and Release suites **4,248/4,248** each (276 M2 tests), builds 0
+  warnings/0 errors, locked restore clean, `dotnet format --verify-no-changes`,
+  `jb inspectcode --severity=WARNING` 0 results, compatibility-site/beyond-title checks,
+  `mkdocs build --strict`, and CI on the review commit. Details:
+  [`CHANGELOG.md`](https://github.com/purelogiccode/5DO/blob/master/CHANGELOG.md),
+  [WhatsNew.md](WhatsNew.md), and [Compatibility.md](Compatibility.md) §10.42.
 
 ---
 

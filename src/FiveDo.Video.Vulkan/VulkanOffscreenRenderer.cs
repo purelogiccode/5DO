@@ -2006,6 +2006,10 @@ public sealed unsafe partial class VulkanOffscreenRenderer : ICpuFrameRenderer, 
                 _sourcePixelAspect);
             if (viewport.Width <= _capabilities.MaxTextureSize && viewport.Height <= _capabilities.MaxTextureSize)
             {
+                ViewportX = viewport.X;
+                ViewportY = viewport.Y;
+                ViewportWidth = viewport.Width;
+                ViewportHeight = viewport.Height;
                 EnsureFsrTarget(Math.Max(1, viewport.Width), Math.Max(1, viewport.Height));
                 RecordFsrEasuPass(viewport);
                 RecordFsrRcasPass(viewport);

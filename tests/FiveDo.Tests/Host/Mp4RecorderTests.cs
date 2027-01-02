@@ -69,6 +69,28 @@ public sealed class Mp4RecorderTests
     }
 
     [Fact]
+    public void AdvanceDecimation_KeepsTheFirstFrameAndAlternatesAtHalfRate()
+    {
+        double accumulator = 60.0 - 30;
+        int captured = 0;
+        for (var i = 0; i < 20; i++)
+        {
+            bool keep = Mp4Recorder.AdvanceDecimation(ref accumulator, 60.0, 30);
+            if (i == 0)
+            {
+                Assert.True(keep);
+            }
+
+            if (keep)
+            {
+                captured++;
+            }
+        }
+
+        Assert.Equal(10, captured);
+    }
+
+    [Fact]
     public void SelectEncoder_PrefersAutoAndRejectsMissingRequestedCodec()
     {
         const string Encoders = """

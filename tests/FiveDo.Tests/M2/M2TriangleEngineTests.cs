@@ -435,6 +435,79 @@ public sealed class M2TriangleEngineTests
     }
 
     [Fact]
+    public void MmdmaTramLoad_WrapsSourceAtRamEnd()
+    {
+        (_, M2Memory ram, M2TriangleEngine engine) = CreateEngine();
+        const uint srcAddress = RamBase + RamSize - 4;
+        const uint dstBaseBytes = 8;
+        byte[] expected = [0x11, 0x22, 0x33, 0x44, 0xA0, 0xA1, 0xA2, 0xA3];
+        for (int i = 0; i < 4; i++)
+        {
+            ram.WriteByte((uint)RamSize - 4 + (uint)i, expected[i]);
+            ram.WriteByte((uint)i, expected[4 + i]);
+        }
+
+        engine.WriteUInt32(0x6400, 4); // MMDMA TRAM on
+        engine.WriteUInt32(0x6404, 0x0100); // MMDMA
+        engine.WriteUInt32(0x6424, srcAddress);
+        engine.WriteUInt32(0x6414, dstBaseBytes);
+        engine.WriteUInt32(0x6428, 8);
+        engine.WriteUInt32(0x0014, 1);
+
+        for (uint i = 0; i < expected.Length; i++)
+        {
+            Assert.Equal(expected[i], ReadRawTramByte(engine, dstBaseBytes + i));
+        }
+    }
+
+    [Fact]
+    public void MmdmaPipLoad_WrapsSourceAtRamEnd()
+    {
+        (_, M2Memory ram, M2TriangleEngine engine) = CreateEngine();
+        const uint srcAddress = RamBase + RamSize - 2;
+        byte[] source = [0x11, 0x22, 0x33, 0x44, 0xA0, 0xA1, 0xA2, 0xA3];
+        for (int i = 0; i < 2; i++)
+        {
+            ram.WriteByte((uint)RamSize - 2 + (uint)i, source[i]);
+        }
+
+        for (int i = 2; i < source.Length; i++)
+        {
+            ram.WriteByte((uint)(i - 2), source[i]);
+        }
+
+        engine.WriteUInt32(0x6400, 8); // MMDMA PIP on
+        engine.WriteUInt32(0x6404, 0x0100); // MMDMA
+        engine.WriteUInt32(0x6414, 0);
+        engine.WriteUInt32(0x6424, srcAddress);
+        engine.WriteUInt32(0x6428, (uint)source.Length);
+        engine.WriteUInt32(0x0014, 1);
+
+        Assert.Equal(0x1122_3344u, engine.GetPipWord(0));
+        Assert.Equal(0xA0A1_A2A3u, engine.GetPipWord(1));
+    }
+
+    [Fact]
+    public void PipLoad_WrapsSourceAtRamEnd()
+    {
+        (_, M2Memory ram, M2TriangleEngine engine) = CreateEngine();
+        const uint srcAddress = RamBase + RamSize - 2;
+        byte[] source = [0x11, 0x22, 0x33, 0x44];
+        ram.WriteByte((uint)RamSize - 2, source[0]);
+        ram.WriteByte((uint)RamSize - 1, source[1]);
+        ram.WriteByte(0, source[2]);
+        ram.WriteByte(1, source[3]);
+
+        engine.WriteUInt32(0x6404, 0x0200); // PIPLOAD
+        engine.WriteUInt32(0x6414, 0);
+        engine.WriteUInt32(0x6424, srcAddress);
+        engine.WriteUInt32(0x6428, (uint)source.Length);
+        engine.WriteUInt32(0x0014, 1);
+
+        Assert.Equal(0x1122_3344u, engine.GetPipWord(0));
+    }
+
+    [Fact]
     public void RegularTexLoad_MatchesMmdmaByteStreamAndSamplesLiteralTexels()
     {
         const uint srcAddress = 0x4071_0000;
@@ -690,6 +763,76 @@ public sealed class M2TriangleEngineTests
             V(10, 110, 0.4f, 0.2f, 0.8f, 1),
         ])));
         AssertFramebufferHash(ram, 4, 0xE0AF4C925206134Eul);
+    }
+
+    [Fact]
+    public void PerspectiveTexture_LargeConstantWUsesPerspectivePath()
+    {
+        (_, M2Memory ram, M2TriangleEngine engine) = CreateEngine();
+        SetupTexturePipeline(engine, ram, mmdmaPip: false);
+        SetupSolid(engine, bpp32: true);
+        WritePointTextureRegisters(engine, 0x2000, 0x0200, 0x8200);
+        engine.WriteUInt32(0x4000, 0);
+        engine.WriteUInt32(0x0000, 0x38);
+        RunList(engine, ram, BuildList((FlagNew | FlagShad | FlagText | FlagPrsp, [
+            V(10, 10, 1, 1, 1, 1, 1.25f, 0, 0),
+            V(110, 10, 1, 1, 1, 1, 1.25f, 3, 0),
+            V(10, 100, 1, 1, 1, 1, 1.25f, 0, 3),
+        ])));
+
+        AssertFramebufferHash(ram, 4, 4216601139069819955ul);
+    }
+
+    [Fact]
+    public void DestinationBlend_SixteenBitSourceDsbSetsOutputBit()
+    {
+        (_, M2Memory ram, M2TriangleEngine engine) = CreateEngine();
+        SetupSolid(engine, bpp32: false);
+        const uint sourceAddress = 0x4062_0000;
+        uint pixelOffset = ((20u * Width) + 20u) * 2u;
+        ram.WriteUInt16(sourceAddress - RamBase + pixelOffset, 0x8000);
+        SetupDestinationBlend(engine, sourceAddress, srcCtrl: 0, txtCoefCmp: false, srcCoefCmp: false, aluCtrl: 0);
+        engine.WriteUInt32(0x8000 + (20 * 4), 2); // DbSsbDsbCtrl: DSB comes from the source pixel.
+
+        RunList(engine, ram, BuildList((FlagNew | FlagShad, [
+            V(10, 10, 1, 1, 1, 1),
+            V(100, 10, 1, 1, 1, 1),
+            V(10, 100, 1, 1, 1, 1),
+        ])));
+
+        ushort destination = ram.ReadUInt16(FramebufferAddress - RamBase + pixelOffset);
+        Assert.NotEqual(0, destination & 0x8000);
+    }
+
+    [Fact]
+    public void DestinationBlend_ClippedPixelStillUpdatesAlphaState()
+    {
+        (_, M2Memory ram, M2TriangleEngine engine) = CreateEngine();
+        SetupSolid(engine, bpp32: true);
+        engine.WriteUInt32(0x8000 + (29 * 4), 0x0C); // Alpha 255/0 pass through; partial reuses previous.
+
+        RunList(engine, ram, BuildList((FlagNew | FlagShad, [
+            V(10, 10, 1, 1, 1, 1),
+            V(20, 10, 1, 1, 1, 1),
+            V(10, 20, 1, 1, 1, 1),
+        ])));
+
+        engine.WriteUInt32(0x8018, (15u << 16) | 15u); // DbFbClip: pixels >= 15 are clipped.
+        RunList(engine, ram, BuildList((FlagNew | FlagShad, [
+            V(18, 18, 1, 1, 1, 0),
+            V(24, 18, 1, 1, 1, 0),
+            V(18, 24, 1, 1, 1, 0),
+        ])));
+        engine.WriteUInt32(0x8018, 0x07FF_07FF);
+
+        RunList(engine, ram, BuildList((FlagNew | FlagShad, [
+            V(10, 10, 1, 1, 1, 0.5f),
+            V(20, 10, 1, 1, 1, 0.5f),
+            V(10, 20, 1, 1, 1, 0.5f),
+        ])));
+
+        uint pixel = ram.ReadUInt32(FramebufferAddress - RamBase + (((12u * Width) + 12u) * 4u));
+        Assert.Equal(0u, pixel >> 24);
     }
 
     private const uint FlagShad = 0x0001_0000;

@@ -67,7 +67,8 @@ public sealed class RewindBuffer : IDisposable
         _options = options ?? RewindOptions.Default;
         _options.Validate();
         _inputPacketSize = machine.Madam.PbusQueue.Length;
-        _inputCapacity = checked((_options.Seconds * 60) + _options.KeyframeInterval + 2);
+        int framesPerSecond = Math.Max(1, (int)Math.Ceiling(machine.FramesPerSecond));
+        _inputCapacity = checked((_options.Seconds * framesPerSecond) + _options.KeyframeInterval + 2);
         _inputs = new byte[checked(_inputCapacity * _inputPacketSize)];
     }
 
@@ -246,7 +247,8 @@ public sealed class RewindBuffer : IDisposable
     {
         lock (_gate)
         {
-            return RewindToCore(_machine.FramesExecuted - Math.Max(0, frames));
+            long target = frames < 1 ? long.MinValue : _machine.FramesExecuted - frames;
+            return RewindToCore(target);
         }
     }
 

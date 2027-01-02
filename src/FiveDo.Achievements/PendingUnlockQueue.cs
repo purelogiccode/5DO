@@ -68,7 +68,12 @@ internal sealed class PendingUnlockQueue
     internal bool Add(PendingUnlock entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        if (entry.AchievementId == 0 || entry.AchievementId >= 101_000_000)
+        if (entry.AchievementId == 0
+            || entry.AchievementId >= 101_000_000
+            || entry.GameId == 0
+            || string.IsNullOrWhiteSpace(entry.GameHash)
+            || string.IsNullOrWhiteSpace(entry.Username)
+            || entry.UnlockedAtUtc <= DateTimeOffset.UnixEpoch)
         {
             return false;
         }
@@ -275,7 +280,8 @@ internal sealed class PendingUnlockQueue
             || gameId == 0
             || hash.Length == 0
             || username.Length == 0
-            || unlockedAt <= 0)
+            || unlockedAt <= 0
+            || unlockedAt > DateTimeOffset.MaxValue.ToUnixTimeSeconds())
         {
             return null;
         }

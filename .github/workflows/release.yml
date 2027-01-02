@@ -23,23 +23,70 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate:
+    name: Validate release tag and version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+      ref: ${{ steps.release.outputs.ref }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.ref }}
+          persist-credentials: false
+
+      - name: Verify tag matches Directory.Build.props version
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            tag="${{ inputs.tag }}"
+            ref="${{ inputs.ref }}"
+          else
+            tag="${GITHUB_REF_NAME}"
+            ref="${GITHUB_REF}"
+          fi
+          case "$tag" in
+            v*) ;;
+            *) echo "Release tag '$tag' must start with 'v'." >&2; exit 1 ;;
+          esac
+          version="${tag#v}"
+          props="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -n1)"
+          if [ -z "$props" ]; then
+            echo "Directory.Build.props does not define <Version>." >&2
+            exit 1
+          fi
+          if [ "$version" != "$props" ]; then
+            echo "Release tag '$tag' implies version '$version' but Directory.Build.props has '$props'." >&2
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "Verified $tag matches version $props"
+
   bundle:
     name: Build release bundles
+    needs: validate
     uses: ./.github/workflows/build-bundle.yml
     with:
-      ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.ref }}
+      ref: ${{ needs.validate.outputs.ref }}
 
   linux:
     name: Build Linux packages
-    needs: bundle
+    needs: [validate, bundle]
     uses: ./.github/workflows/linux-packages.yml
     with:
-      ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.ref }}
-      version: ''
+      ref: ${{ needs.validate.outputs.ref }}
+      version: ${{ needs.validate.outputs.version }}
 
   publish:
     name: Publish GitHub release
-    needs: [bundle, linux]
+    needs: [validate, bundle, linux]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -48,7 +95,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.ref }}
+          ref: ${{ needs.validate.outputs.ref }}
           persist-credentials: false
 
       - name: Download bundles
@@ -86,13 +133,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            tag="${{ inputs.tag }}"
-          else
-            tag="${GITHUB_REF_NAME}"
-          fi
-          version="${tag#v}"
+          tag="${{ needs.validate.outputs.tag }}"
+          version="${{ needs.validate.outputs.version }}"
           echo "Publishing $tag ($version)"
 
           notes="docs/ReleaseNotes-${version}.md"

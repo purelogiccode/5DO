@@ -102,6 +102,39 @@ public sealed class PendingLeaderboardQueueTests
     }
 
     [Fact]
+    public void SkipsOnlyTheEntryWithAnOutOfRangeTimestamp()
+    {
+        string directory = CreateDirectory();
+        string path = Path.Combine(directory, "leaderboards.json");
+        try
+        {
+            long completedAt = DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeSeconds();
+            string payload = $$"""
+                {"version":1,"entries":[
+                  {"leaderboardId":1,"gameId":1009,"gameHash":"hash","username":"player","score":10,"completedAt":{{completedAt}},"title":"Valid"},
+                  {"leaderboardId":2,"gameId":1009,"gameHash":"hash","username":"player","score":20,"completedAt":99999999999999,"title":"Invalid"}
+                ]}
+                """;
+            string checksum = Convert.ToHexStringLower(
+                System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
+            string wrapper = $$"""{"payload":"{{Convert.ToBase64String(Encoding.UTF8.GetBytes(payload))}}","sha256":"{{checksum}}"}""";
+            File.WriteAllText(path, wrapper);
+
+            var queue = new PendingLeaderboardQueue(path);
+
+            Assert.Equal(1, queue.Count);
+            Assert.True(File.Exists(path));
+            Assert.False(File.Exists(path + ".bad"));
+            PendingLeaderboardScore loaded = Assert.Single(queue.Snapshot());
+            Assert.Equal(1u, loaded.LeaderboardId);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void QuarantinesInvalidChecksum()
     {
         string directory = CreateDirectory();

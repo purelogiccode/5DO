@@ -906,13 +906,13 @@ public sealed partial class M2TriangleEngine
         byte ssb,
         ref uint status)
     {
+        _dbStateTexPath.A = SelectAlphaValue(cfg.AlphaCtrl, tiColor.A, _dbStateTexPath.A);
         if (x >= cfg.FbClipX || y >= cfg.FbClipY)
         {
             status |= DbStatusFbClip;
             return;
         }
 
-        _dbStateTexPath.A = SelectAlphaValue(cfg.AlphaCtrl, tiColor.A, _dbStateTexPath.A);
         WriteDstPixel16(cfg, x, y, tiColor.R, tiColor.G, tiColor.B, ssb);
     }
 
@@ -925,14 +925,14 @@ public sealed partial class M2TriangleEngine
         byte ssb,
         ref uint status)
     {
+        byte texA = SelectAlphaValue(cfg.AlphaCtrl, tiColor.A, _dbStateTexPath.A);
+        _dbStateTexPath.A = texA;
         if (x >= cfg.FbClipX || y >= cfg.FbClipY)
         {
             status |= DbStatusFbClip;
             return;
         }
 
-        byte texA = SelectAlphaValue(cfg.AlphaCtrl, tiColor.A, _dbStateTexPath.A);
-        _dbStateTexPath.A = texA;
         WriteDstPixel32(cfg, x, y, tiColor.R, tiColor.G, tiColor.B, ssb, texA);
     }
 
@@ -1197,7 +1197,7 @@ public sealed partial class M2TriangleEngine
                 byte green = (byte)((srcVal >> 5) & 0x1Fu);
                 byte blue = (byte)(srcVal & 0x1Fu);
                 byte alpha = 0;
-                byte dsb = unchecked((byte)(srcVal & 0x8000u));
+                byte dsb = (byte)((srcVal >> 15) & 1u);
                 red = (byte)(red << 3);
                 green = (byte)(green << 3);
                 blue = (byte)(blue << 3);

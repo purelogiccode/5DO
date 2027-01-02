@@ -72,7 +72,7 @@ public static class ThreeDoHasher
                 {
                     if (offset + 0x48 > buffer.Length)
                     {
-                        return false;
+                        break;
                     }
 
                     if (buffer[offset + 0x03] == 0x02
@@ -136,9 +136,9 @@ public static class ThreeDoHasher
             hash = Convert.ToHexStringLower(md5.GetHashAndReset());
             return true;
         }
-        catch (Exception exception) when (exception is IOException or ArgumentException
-            or InvalidOperationException or NotSupportedException or InvalidDataException
-            or DiscImageException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+            or ArgumentException or InvalidOperationException or NotSupportedException
+            or InvalidDataException or DiscImageException)
         {
             (logger ?? NullAppLogger.Instance).Debug("The disc hash could not be computed.", exception);
             hash = string.Empty;

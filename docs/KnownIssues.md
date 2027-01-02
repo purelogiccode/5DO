@@ -1,5 +1,11 @@
 # Known Issues
 
+**Unreleased on `master` (2027-01-02):** after v1.28.3, `master` adds the 3DO M2
+sibling-core integration and performance passes plus a full-codebase deep-review fix
+pass (4,248 tests, 276 M2 tests). No release tag has been created for those changes;
+save-state formats, recorded compatibility baselines, and the known issues below carry
+forward unchanged.
+
 **Snapshot:** 2026-12-27, v1.28.3. The 1.28.3 maintenance release fixes the desktop
 DirectInput enumeration-worker shutdown failure (#71391) and the CLI `--hardware-dump`
 failure when trace writers were already closed (#71386), and updates CHDSharp 1.7.10,
@@ -114,7 +120,7 @@ checksums are attached, and legal/attribution sign-off is recorded.
 
 The pure C# `FiveDo.M2` core is merged into `master` and integrated into the 5DO
 desktop UI, CLI, library scanner, diagnostics, and release-bundle workflows (current
-`master`: 268 M2 tests, 4,193 solution tests, state version 31); the 3DO issues above
+`master`: 276 M2 tests, 4,248 solution tests, state version 31); the 3DO issues above
 remain unchanged. The 2027-01-02 `M2-B` performance gate is closed: the Phase-5 sweep
 put every gated Konami scenario at 1.3176x-2.6372x median real time on the reference
 host, and the two post-gate passes at `5e634b85`/`d153ff87` moved the range to

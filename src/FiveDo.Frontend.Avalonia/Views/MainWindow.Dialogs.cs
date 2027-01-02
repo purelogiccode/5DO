@@ -542,50 +542,60 @@ public partial class MainWindow
                         exception,
                         "Save-slots dialog save to slot {Slot} failed.",
                         slot + 1);
-                    return null;
+                    throw;
                 }
             },
             slot =>
             {
-                if (_machine is not null && allowLoad)
+                if (_machine is null)
                 {
-                    try
+                    return "Load a BIOS and disc before loading.";
+                }
+
+                if (!allowLoad)
+                {
+                    return "Loading save states is disabled in RetroAchievements hardcore mode.";
+                }
+
+                try
+                {
+                    _runner!.Invoke(() =>
                     {
-                        _runner!.Invoke(() =>
+                        _saveState.Slots.LoadWithProgress(
+                            _machine,
+                            slot,
+                            _gameId,
+                            out byte[]? achievementsProgress,
+                            _patchSetHash);
+                        _capture.InputRecorder?.ResetTimeline(_machine.FramesExecuted);
+                        _input.Reset();
+                        if (achievementsProgress is null
+                            || _achievements?.ImportProgress(achievementsProgress) != true)
                         {
-                            _saveState.Slots.LoadWithProgress(
-                                _machine,
-                                slot,
-                                _gameId,
-                                out byte[]? achievementsProgress,
-                                _patchSetHash);
-                            _capture.InputRecorder?.ResetTimeline(_machine.FramesExecuted);
-                            _input.Reset();
-                            if (achievementsProgress is null
-                                || _achievements?.ImportProgress(achievementsProgress) != true)
-                            {
-                                _achievements?.ResetRuntime();
-                            }
-                        });
-                        RefreshOverscanSettings();
-                        _presentation.Frames.ResetAutoCrop();
-                        _presentation.Frames.InvalidateGeometry();
-                    }
-                    catch (Exception exception) when (exception is InvalidStateException
-                        or IOException
-                        or InvalidDataException
-                        or UnauthorizedAccessException
-                        or ArgumentException
-                        or NotSupportedException
-                        or InvalidOperationException)
-                    {
-                        StatusText.Text = $"State could not be loaded: {exception.Message}";
-                        ShowOsd($"State load failed: {exception.Message}", OsdSeverity.Warning);
-                        _logger.ForCategory(LogCategory.State).WithoutBugReport().Warning(
-                            exception,
-                            "Save-slots dialog load from slot {Slot} failed.",
-                            slot + 1);
-                    }
+                            _achievements?.ResetRuntime();
+                        }
+                    });
+                    ResetFrameInterpolation();
+                    RefreshOverscanSettings();
+                    _presentation.Frames.ResetAutoCrop();
+                    _presentation.Frames.InvalidateGeometry();
+                    return null;
+                }
+                catch (Exception exception) when (exception is InvalidStateException
+                    or IOException
+                    or InvalidDataException
+                    or UnauthorizedAccessException
+                    or ArgumentException
+                    or NotSupportedException
+                    or InvalidOperationException)
+                {
+                    StatusText.Text = $"State could not be loaded: {exception.Message}";
+                    ShowOsd($"State load failed: {exception.Message}", OsdSeverity.Warning);
+                    _logger.ForCategory(LogCategory.State).WithoutBugReport().Warning(
+                        exception,
+                        "Save-slots dialog load from slot {Slot} failed.",
+                        slot + 1);
+                    return exception.Message;
                 }
             },
             slot => _saveState.Slots.Delete(slot),

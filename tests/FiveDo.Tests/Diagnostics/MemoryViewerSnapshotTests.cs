@@ -192,6 +192,27 @@ public sealed class MemoryViewerSnapshotTests
     }
 
     [Fact]
+    public void Search_IgnoresCaseFlagForHexPatterns()
+    {
+        var memory = new FiveDoMemory();
+        memory.Ram.Write8(0x10, (byte)'a');
+        MemoryViewerSnapshot snapshot = MemoryViewerSnapshot.Capture(memory.Ram, 1, 0);
+
+        Assert.Empty(MemoryViewerSearch.Find(
+            snapshot,
+            MemoryRegion.Dram,
+            MemorySearchKind.Hex,
+            "41",
+            ignoreCase: true));
+        Assert.Single(MemoryViewerSearch.Find(
+            snapshot,
+            MemoryRegion.Dram,
+            MemorySearchKind.Text,
+            "A",
+            ignoreCase: true));
+    }
+
+    [Fact]
     public void ParseValue_ConvertsOverflowToFormatException()
     {
         Assert.Throws<FormatException>(() => MemoryViewerSearch.ParseValue("0xFFFFFFFFF"));

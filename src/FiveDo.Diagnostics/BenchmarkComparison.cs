@@ -31,7 +31,7 @@ public static class BenchmarkComparison
         double baselineTotalP99Ms,
         double threshold = DefaultThreshold)
     {
-        if (threshold <= 0)
+        if (!double.IsFinite(threshold) || threshold <= 0)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(threshold),
@@ -57,6 +57,13 @@ public static class BenchmarkComparison
         double threshold,
         List<string> failures)
     {
+        if (!double.IsFinite(currentMs))
+        {
+            failures.Add(FormattableString.Invariant(
+                $"{name}: non-finite current measurement {currentMs} ms"));
+            return;
+        }
+
         if (baselineMs <= 0 || double.IsNaN(baselineMs) || double.IsInfinity(baselineMs))
         {
             return;

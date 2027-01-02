@@ -136,6 +136,22 @@ public sealed class CheatSetTests
     }
 
     [Fact]
+    public void Load_DeduplicatesRepeatedNames()
+    {
+        CheatSet set = CheatSet.FromEntries(
+        [
+            new CheatEntry { Name = "Health", Code = "write8 0x1000 = 1" },
+            new CheatEntry { Name = "HEALTH", Code = "write8 0x1000 = 2" },
+        ]);
+
+        Assert.Equal(2, set.Count);
+        Assert.Equal("Health", set.Entries[0].Name);
+        Assert.Equal("HEALTH (2)", set.Entries[1].Name);
+        Assert.NotNull(set.Find("Health"));
+        Assert.NotNull(set.Find("HEALTH (2)"));
+    }
+
+    [Fact]
     public void InvalidCode_IsReportedAndSkipped()
     {
         var document = new CheatDocument

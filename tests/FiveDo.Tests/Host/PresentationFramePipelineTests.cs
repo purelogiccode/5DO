@@ -49,6 +49,38 @@ public sealed class PresentationFramePipelineTests
     }
 
     [Fact]
+    public void Submit_ManualCrop_NormalizesNegativeInsetsAtConfigure()
+    {
+        var pipeline = new PresentationFramePipeline();
+        pipeline.Configure(
+            autoCropEnabled: false,
+            manualCropSet: true,
+            new CropInsets(-5, -2, 100, 0),
+            highResolution: false);
+        VdlFrame source = CreateFrame(320, 240, marker: 4);
+
+        pipeline.Submit(source, _ => { });
+
+        Assert.Equal(new PresentationFrameInfo(288, 240, 0.5, IsCropped: true), pipeline.CurrentInfo);
+    }
+
+    [Fact]
+    public void Submit_ManualCropScaledBeyondNativeMaximum_ValidatesActualGeometry()
+    {
+        var pipeline = new PresentationFramePipeline();
+        pipeline.Configure(
+            autoCropEnabled: false,
+            manualCropSet: true,
+            new CropInsets(32, 32, 32, 32),
+            highResolution: true);
+        VdlFrame source = CreateFrame(80, 80, marker: 5);
+
+        pipeline.Submit(source, _ => { });
+
+        Assert.Equal(new PresentationFrameInfo(80, 80, 0.5, IsCropped: false), pipeline.CurrentInfo);
+    }
+
+    [Fact]
     public void Submit_NoCrop_ReportsSourceGeometry()
     {
         var pipeline = new PresentationFramePipeline();

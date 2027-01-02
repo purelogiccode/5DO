@@ -115,28 +115,42 @@ public static class BiosInventory
     public static string SanitizeFileName(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        var invalid = Path.GetInvalidFileNameChars();
         var builder = new System.Text.StringBuilder(name.Length);
         foreach (var character in name)
         {
-            builder.Append(Array.IndexOf(invalid, character) >= 0 ? '_' : character);
+            builder.Append(
+                character < 32
+                || character is '<' or '>' or ':' or '"' or '/' or '\\' or '|' or '?' or '*'
+                    ? '_'
+                    : character);
         }
 
-        var sanitized = builder.ToString().Trim().TrimEnd('.');
+        var sanitized = builder.ToString().Trim().TrimEnd('.', ' ');
         if (sanitized.Length == 0)
         {
             sanitized = "bios";
         }
 
-        // Windows reserved device names are not valid even with an extension.
-        var stem = Path.GetFileNameWithoutExtension(sanitized);
-        if (IsReservedName(stem))
+        // Windows reserved device names are not valid even with an extension; the base
+        // name before the first dot is the device name.
+        int dot = sanitized.IndexOf('.');
+        var stem = dot >= 0 ? sanitized[..dot] : sanitized;
+        if (IsReservedName(stem.TrimEnd(' ')))
         {
             sanitized = "_" + sanitized;
         }
 
         const int maximumLength = 120;
-        return sanitized.Length <= maximumLength ? sanitized : sanitized[..maximumLength];
+        if (sanitized.Length > maximumLength)
+        {
+            sanitized = sanitized[..maximumLength].TrimEnd('.', ' ');
+            if (sanitized.Length == 0)
+            {
+                sanitized = "bios";
+            }
+        }
+
+        return sanitized;
     }
 
     private static BiosProfile? FindByMd5(string folder, string md5, IAppLogger logger)
@@ -210,7 +224,7 @@ public static class BiosInventory
             || (stem.Length == 4
                 && (stem.StartsWith("COM", StringComparison.OrdinalIgnoreCase)
                     || stem.StartsWith("LPT", StringComparison.OrdinalIgnoreCase))
-                && char.IsAsciiDigit(stem[3]));
+                && stem[3] is >= '0' and <= '9');
     }
 
     private static void TryDelete(string path, IAppLogger logger)

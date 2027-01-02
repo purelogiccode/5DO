@@ -61,9 +61,11 @@ public static class PhysicalDiscToc
             return [];
         }
 
-        int declared = buffer[0] | (buffer[1] << 8);
-        int length = declared >= HeaderBytes
-            ? Math.Min(declared, buffer.Length)
+        // CDROM_TOC.Length is the SCSI-style big-endian byte count of the
+        // FirstTrack/LastTrack/descriptor data that follows the two-byte Length field.
+        int declaredData = (buffer[0] << 8) | buffer[1];
+        int length = declaredData >= 2
+            ? Math.Min(declaredData + 2, buffer.Length)
             : buffer.Length;
         byte firstTrack = buffer[2];
         byte lastTrack = buffer[3];

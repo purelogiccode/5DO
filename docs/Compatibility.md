@@ -19,9 +19,9 @@ release-bundle workflows. It is on `master` for the next release and is not part
 already-published v1.28.3 bundles. Six Konami M2 arcade sets reach attract/gameplay
 checkpoints with save/resume parity and the FZ-35S/prototype track boots signed home
 media; the `M2-B` performance gate closed on 2027-01-02 with every gated scenario at
-≥1.31x median real time (268 M2 tests, 4,193 solution tests, state version 31), while
-deeper title/media work remains under `M2-A`/`M2-C`/`M2-D`/`M2-E`; see §10.41 and
-[Create3doM2Core.md](Create3doM2Core.md).
+≥1.31x median real time (276 M2 tests, 4,248 solution tests, state version 31), while
+deeper title/media work remains under `M2-A`/`M2-C`/`M2-D`/`M2-E`; see §10.41, §10.42,
+and [Create3doM2Core.md](Create3doM2Core.md).
 
 **Previous release (2026-12-22):** v1.28.2 fixes ReShade overlay mouse input on the
 default Windows DXGI flip-model OpenGL path (#34). The local `opengl32.dll` proxy's WGL
@@ -2361,8 +2361,8 @@ The published 1.28.3 Linux tarball SHA-256 values are
 
 The pure C# `FiveDo.M2` sibling core is merged into `master` (branch
 `research/3do-m2-core` merged and deleted; integration/CI commit `c7bb66fb`; 246 M2
-tests, 4,090 solution tests, machine state version 30 at merge; current `master` has 268
-M2 tests, 4,193 solution tests, and state version 31) and is validated with local
+tests, 4,090 solution tests, machine state version 30 at merge; current `master` has 276
+M2 tests, 4,248 solution tests, and state version 31) and is validated with local
 user-supplied MAME sets/CHDs, home BIOS, and prototype media; no copyrighted media is
 committed and media-gated tests skip cleanly when absent. Desktop integration is
 shipped on `master`: **File > Boot 3DO M2 Set...** loads a ROM ZIP
@@ -2461,6 +2461,40 @@ host-load caveat in the benchmark README. Full evidence,
 hashes, oracle commands, and gaps: [Create3doM2Core.md](Create3doM2Core.md),
 [M2MpegDesign.md](M2MpegDesign.md), `benchmarks/FiveDo.M2.Benchmarks/README.md`,
 `tools/m2-oracle/README.md`, and `tests/FiveDo.Tests/M2/`.
+
+### 10.42 Post-v1.28.3 deep review (2027-01-02, unreleased on `master`)
+
+A full-codebase review covered the 3DO core/CPU/MADAM/DSP, the M2 sibling core, host,
+storage, CLI, netplay, frontend, achievements, diagnostics, tools, and
+packaging/workflows. The fixes preserve save-state formats, determinism, MAME-pinned
+M2 frame hashes, and recorded compatibility baselines; no release tag was created for
+this pass. Major areas:
+
+- **M2/core/state:** M2 CDE DMA validation and rollback, MPEG-16bpp bounds, TE
+  text-mode/flat-W/16bpp-blend/alpha-before-clip and RAM-end wraparound, CEL pointer
+  latching, CD-DA state bounds, unknown-section policy, and `FixMode` validation.
+- **Host/audio/input/frontend:** rewind/PAL/presented-frame/run-ahead and MP4 lifecycle
+  fixes, OpenAL silence-prefix queueing, DirectInput trigger/axis mapping, crop
+  clamping/validation, save-slot/load error reporting and state resets, and Unix
+  instance-lock/IPC socket hardening.
+- **Netplay/IPC/storage/services:** lobby cleanup and IPv4-only resolution, complete
+  per-player delay-profile distribution, byte accounting, IPC request/cancel/dispose
+  fixes, big-endian physical TOC parsing, BIOS/disc sanitization and collision-safe
+  extraction, game-patch ID enforcement/no global mutation fallback, library year sort,
+  accurate `gamedb merge` counts, diagnostics scrub/bounds, and RetroAchievements
+  queue/comparison/cancellation fixes.
+- **Packaging/workflows/tools:** release tag/version validation, Linux package version
+  checks, macOS installer signing/notarization enforcement, deterministic bundle/tarball
+  timestamps, macOS MDS/MDX/CCD associations, beyond-title docs checks, differential
+  stale-artifact cleanup, and generated NuGet lock files for `FiveDo.Achievements` and
+  `FiveDo.M2.Benchmarks`.
+
+Validation: Debug and Release suites **4,248/4,248** each (includes **276 M2 tests**),
+Debug/Release builds 0 warnings/0 errors, `dotnet restore 5DO.sln --locked-mode` with clean lock files,
+`dotnet format 5DO.sln --verify-no-changes`, `jb inspectcode 5DO.sln
+--severity=WARNING` (0 results), compatibility-site/beyond-title data checks,
+`mkdocs build --strict`, and CI on the review commit. No compatibility matrix rows or
+recorded soak/differential baselines changed.
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 

@@ -331,6 +331,11 @@ public partial class MainWindow
                 _netplayListener = null;
             }
 
+            if (setup.Lobby is { IsHost: true } failedLobby)
+            {
+                await CloseLobbyRoomAsync(failedLobby).ConfigureAwait(true);
+            }
+
             if (resumeRunnerOnFailure && _netplay is null)
             {
                 _runner.Resume();
@@ -399,7 +404,19 @@ public partial class MainWindow
         _runner.Invoke(() =>
         {
             _ = NetplayStateTransfer.TryApply(_machine, state, _gameId, out error);
+            if (error is null)
+            {
+                _input.Reset();
+            }
         });
+        if (error is null)
+        {
+            ResetFrameInterpolation();
+            RefreshOverscanSettings();
+            _presentation.Frames.ResetAutoCrop();
+            _presentation.Frames.InvalidateGeometry();
+        }
+
         return error;
     }
 

@@ -58,6 +58,24 @@ public sealed class RewindBufferTests
     }
 
     [Fact]
+    public void Rewind_NonPositiveFrameCountRewindsToTheOldestRetainedFrame()
+    {
+        FiveDoMachine machine = CreateMachine();
+        var input = new PbusSource();
+        machine.PbusSource = input;
+        var rewind = new RewindBuffer(
+            machine,
+            new RewindOptions { Seconds = 30, KeyframeInterval = 10 });
+        rewind.ResetHistory();
+        RunFrames(machine, input, rewind, 1, 25);
+
+        Assert.True(rewind.Rewind(0));
+
+        Assert.Equal(0, machine.FramesExecuted);
+        Assert.Equal(0, rewind.NewestFrame);
+    }
+
+    [Fact]
     public void Capture_ResetsHistoryWhenTheFrameCounterJumps()
     {
         FiveDoMachine machine = CreateMachine();

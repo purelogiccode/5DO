@@ -327,6 +327,35 @@ public sealed class M2MpegTests
     }
 
     [Fact]
+    public void M2Mpeg_Formats16BppRowAtRamEnd()
+    {
+        var scheduler = new M2Scheduler();
+        var ram = new M2Memory(0x20000);
+        var mpeg = new M2Mpeg(scheduler, ram);
+        byte[] stream = BuildIntraPictureStream(0xB7, includeReadahead: true);
+        WriteRam(ram, BitstreamAddress, stream);
+        uint outputAddress = M2Constants.MainRamBaseAddress + (uint)ram.Size - 512; // 16 rows * 32 bytes.
+        ConfigurePicture(
+            mpeg,
+            pictureType: 1,
+            imageSize: 0x0101,
+            formatConfig: 0x0010_0001, // 16 bpp, rowChunks 1 => 32-byte stride
+            formatOutput: outputAddress,
+            formatInput: PictureBufferAddress,
+            outDmaConfig: PictureBufferAddress,
+            alphaFill: 0x80);
+        mpeg.WriteUInt32(0x04, 0x02);
+        mpeg.WriteUInt32(0x18, BitstreamAddress);
+        mpeg.WriteUInt32(0x1c, (uint)stream.Length);
+
+        scheduler.Advance(700);
+
+        Assert.Equal(1ul, mpeg.PictureCount);
+        Assert.Null(mpeg.LastDecodeError);
+        Assert.NotEqual((ushort)0, ram.ReadUInt16((uint)ram.Size - 2));
+    }
+
+    [Fact]
     public void M2Mpeg_CroppedBPictureFinishesOnStartCodeAndRestoresUnreadBytes()
     {
         var scheduler = new M2Scheduler();

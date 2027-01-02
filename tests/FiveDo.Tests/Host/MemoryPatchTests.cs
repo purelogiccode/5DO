@@ -33,6 +33,17 @@ public sealed class MemoryPatchTests
     }
 
     [Fact]
+    public void Apply_RejectsRangesOutsideRam()
+    {
+        var machine = new FiveDoMachine();
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => MemoryPatch.Apply(machine, $"0x{machine.Memory.Ram.Size - 1:x}=1122"));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => MemoryPatch.Apply(machine, "0xffffffff=00"));
+    }
+
+    [Fact]
     public void Parse_RejectsMalformedSpecifications()
     {
         Assert.Throws<FormatException>(() => MemoryPatch.Parse("0x1000"));

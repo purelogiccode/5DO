@@ -31,6 +31,9 @@ public enum NetplayControlMessageType : byte
 
     /// <summary>The hosting peer reports the delay both peers will use.</summary>
     DelayResponse = 7,
+
+    /// <summary>The hosting peer broadcasts the final per-player delay profile.</summary>
+    DelayProfile = 8,
 }
 
 /// <summary>
@@ -533,6 +536,73 @@ public static class NetplayControlCodec
         out NetplayDelayMessage message)
     {
         return TryDecodeDelay(payload, NetplayControlMessageType.DelayResponse, out message);
+    }
+
+    /// <summary>Encodes the final per-player input delay profile.</summary>
+    /// <param name="playerInputDelays">Delays indexed by player slot.</param>
+    /// <returns>Payload bytes.</returns>
+    /// <exception cref="ArgumentException">Thrown when the profile length is invalid.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when a delay exceeds the supported maximum.</exception>
+    public static byte[] EncodeDelayProfile(ReadOnlySpan<byte> playerInputDelays)
+    {
+        if (playerInputDelays.Length < 2
+            || playerInputDelays.Length > NetplayOptions.MaximumPlayerCount)
+        {
+            throw new ArgumentException(
+                "The delay profile must contain one entry per player.",
+                nameof(playerInputDelays));
+        }
+
+        foreach (byte delay in playerInputDelays)
+        {
+            if (delay > NetplayOptions.MaximumInputDelayFrames)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(playerInputDelays),
+                    $"A delay of {delay} frames exceeds the supported maximum.");
+            }
+        }
+
+        var payload = new byte[2 + playerInputDelays.Length];
+        payload[0] = (byte)NetplayControlMessageType.DelayProfile;
+        payload[1] = (byte)playerInputDelays.Length;
+        playerInputDelays.CopyTo(payload.AsSpan(2));
+        return payload;
+    }
+
+    /// <summary>Decodes the final per-player input delay profile.</summary>
+    /// <param name="payload">Payload bytes.</param>
+    /// <param name="playerInputDelays">Decoded delays indexed by player slot.</param>
+    /// <returns><see langword="true"/> when the payload is a valid profile.</returns>
+    public static bool TryDecodeDelayProfile(
+        ReadOnlySpan<byte> payload,
+        out byte[] playerInputDelays)
+    {
+        playerInputDelays = [];
+        if (payload.Length < 4
+            || payload[0] != (byte)NetplayControlMessageType.DelayProfile)
+        {
+            return false;
+        }
+
+        int count = payload[1];
+        if (count < 2
+            || count > NetplayOptions.MaximumPlayerCount
+            || payload.Length != 2 + count)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            if (payload[2 + i] > NetplayOptions.MaximumInputDelayFrames)
+            {
+                return false;
+            }
+        }
+
+        playerInputDelays = payload[2..].ToArray();
+        return true;
     }
 
     /// <summary>Encodes a close notification.</summary>

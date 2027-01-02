@@ -95,7 +95,7 @@ def check(
     exceptions: dict[str, dict],
 ) -> list[str]:
     problems: list[str] = []
-    today = date.today().isoformat()
+    today = date.today()
     for name, previous in baseline.get("rows", {}).items():
         if previous.get("status") != PLAYABLE:
             continue
@@ -105,11 +105,20 @@ def check(
             continue
         exception = exceptions.get(name)
         if exception:
-            expires = exception.get("expires", "")
-            if not expires or expires >= today:
+            expires = str(exception.get("expires", "")).strip()
+            try:
+                expiry = date.fromisoformat(expires)
+            except ValueError:
+                expiry = None
+            if expiry is not None and expiry >= today:
                 continue
+            reason = (
+                f"expired on {expires}"
+                if expiry is not None
+                else f"has invalid expiry {expires!r}"
+            )
             problems.append(
-                f"{previous.get('file')}: exception expired on {expires} "
+                f"{previous.get('file')}: exception {reason} "
                 f"(current {status})"
             )
             continue

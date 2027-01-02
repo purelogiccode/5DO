@@ -297,6 +297,7 @@ public sealed class CoreRunnerTests
 
         Assert.True(machine.FramesExecuted < before);
         Assert.Equal(machine.FramesExecuted, runner.Frames);
+        Assert.True(runner.PresentedFrames <= runner.Frames);
         Assert.True(runner.CanRewind);
         runner.Stop();
     }

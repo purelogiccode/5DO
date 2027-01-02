@@ -1,5 +1,39 @@
 # What's new in 5DO
 
+## Unreleased - Deep review and packaging hardening (2027-01-02)
+
+A full-codebase review after the 3DO M2 integration and performance passes fixed
+correctness, lifecycle, counting, persistence, and packaging defects without changing
+save-state formats, MAME-pinned frame hashes, or recorded compatibility baselines.
+
+- **3DO M2:** CDE DMA validation/reset rollback, MPEG 16bpp bounds, Triangle Engine
+  text-mode/flat-W/16bpp-blend/alpha-before-clip fixes, and RAM-end wrap for
+  texture/PIP/MMDMA reads and copies.
+- **Graphical/save-state/input/audio paths:** CEL pointer latching for skipped and
+  invalid CCBs, CD-DA state bounds, unknown-section version policy, invalid `FixMode`
+  rejection, rewind/PAL/presented-frame fixes, run-ahead auto-disable, MP4 decimation
+  and completion/cancellation handling, OpenAL silence-prefix queueing, DirectInput
+  trigger/axis fixes, high-resolution crop validation, and state-load UI resets.
+- **Netplay and IPC:** lobby room cleanup on all host paths, IPv4-only resolution,
+  complete 3/4-player/spectator delay-profile distribution (new delay-profile control
+  message), byte-count symmetry, oversized IPC request rejection, cancellation faults,
+  and Unix socket bind/dedicated-temp-directory hardening.
+- **Data and services:** strict RetroAchievements queue validation and upstream-matched
+  float/recall behavior, cheat-name disambiguation, overflow-safe RAM search,
+  BIOS/disc file-name sanitization and collision-safe extraction, big-endian physical
+  TOC parsing, game-patch ID enforcement and no per-game mutation of `global.json`,
+  invariant NVRAM timestamps, newest-first release-year sorting, accurate `gamedb merge`
+  counts, and additional diagnostics scrubbing.
+- **Packaging and CI:** release tag/version validation, Linux package version checks,
+  macOS installer signing/notarization requirements, deterministic bundle/tarball
+  timestamps, MDS/MDX/CCD macOS associations, beyond-title docs checks, and missing
+  NuGet lock files for `FiveDo.Achievements` and `FiveDo.M2.Benchmarks`.
+
+Validation: **4,248/4,248 tests** in both Debug and Release (includes **276 M2 tests**),
+Debug and Release builds 0 warnings/0 errors, `dotnet restore 5DO.sln --locked-mode` with clean lock files,
+`dotnet format --verify-no-changes`, `jb inspectcode --severity=WARNING` (0 results),
+compatibility-site/beyond-title data checks, and `mkdocs build --strict` pass.
+
 ## Unreleased - 3DO M2 sibling core integration
 
 The pure C# `FiveDo.M2` 3DO M2 sibling core is now part of the desktop and CLI
@@ -29,6 +63,10 @@ included.
   attribution and license text and the MiSTer/Portfolio behavioral-reference
   boundaries; every bundle ships it, and bundle workflows verify the M2 self-test
   checks and required documentation.
+- **Performance and resilience:** the `M2-B` performance gate is closed on the reference
+  host and subsequent TE/DSPP/CPU optimization passes improved gated scenarios to
+  1.3564x-2.9034x median real time; the accompanying deep-review fixes and packaging
+  hardening are listed above.
 
 ## 1.28.3 - 2026-12-27
 

@@ -51,6 +51,41 @@ public sealed class RamSearchTests
     }
 
     [Fact]
+    public void NextScan_AfterAZeroResultFirstScan_ReturnsEmptyAndClearRequiresAnotherFirstScan()
+    {
+        byte[] ram = new byte[16];
+        var search = new RamSearch();
+        Assert.Empty(search.FirstScan(ram, 1));
+        Assert.Empty(search.NextScan(ram, RamSearchComparison.Equal, 1));
+        Assert.Empty(RamSearch.FromDocument(search.ToDocument()).NextScan(ram, RamSearchComparison.Equal, 1));
+
+        search.Clear();
+        Assert.Throws<InvalidOperationException>(
+            () => search.NextScan(ram, RamSearchComparison.Equal, 1));
+    }
+
+    [Fact]
+    public void FirstScan_LargeAlignmentTerminatesAndReadRejectsOverflow()
+    {
+        var search = new RamSearch(alignment: int.MaxValue);
+        Assert.Empty(search.FirstScan(new byte[16], 1));
+        Assert.Equal(0u, RamSearch.Read(new byte[4], int.MaxValue, RamSearchSize.Dword));
+        Assert.Equal(0u, RamSearch.Read(new byte[4], -1, RamSearchSize.Dword));
+        Assert.Equal(0u, RamSearch.Read(new byte[2], 1, RamSearchSize.Dword));
+    }
+
+    [Fact]
+    public void NextScan_SkipsOutOfRangeCandidate()
+    {
+        RamSearch restored = RamSearch.FromDocument(new RamSearchDocument
+        {
+            Results = [new RamSearchResult(0x7FFFFFFF, 1)],
+        });
+
+        Assert.Empty(restored.NextScan(new byte[4], RamSearchComparison.Unchanged));
+    }
+
+    [Fact]
     public void NextScan_RequiresAFirstScan()
     {
         var search = new RamSearch();

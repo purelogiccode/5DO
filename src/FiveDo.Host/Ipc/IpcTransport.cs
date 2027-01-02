@@ -112,6 +112,16 @@ internal sealed class UnixSocketIpcListener : IpcListener
             _socket.Listen(backlog: 8);
             HardenSocketFile(_path, _logger);
         }
+        catch (Exception exception) when (exception is SocketException
+            or ArgumentException
+            or IOException
+            or UnauthorizedAccessException)
+        {
+            _socket.Dispose();
+            throw new IpcEndpointUnavailableException(
+                $"The IPC control socket '{_path}' could not be opened: {exception.Message}",
+                exception);
+        }
         catch
         {
             _socket.Dispose();

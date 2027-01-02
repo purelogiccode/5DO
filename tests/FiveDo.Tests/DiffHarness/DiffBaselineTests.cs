@@ -35,6 +35,46 @@ public sealed class DiffBaselineTests : IDisposable
     }
 
     [Fact]
+    public void Baseline_MissingTitleOrField_ReturnsOne()
+    {
+        var baseline = Write("baseline.json", Report("0x00000001"));
+        var emptyCurrent = Write("empty.json", new DiffReport());
+        var missingField = Report("0x00000001");
+        missingField.Titles[0] = new DiffTitleResult
+        {
+            Id = missingField.Titles[0].Id,
+            Name = missingField.Titles[0].Name,
+            Status = missingField.Titles[0].Status,
+            Frames = missingField.Titles[0].Frames,
+            Checkpoints =
+            [
+                new DiffCheckpointResult
+                {
+                    Frame = missingField.Titles[0].Checkpoints[0].Frame,
+                    Match = true,
+                    Fields = [],
+                },
+            ],
+        };
+        File.WriteAllText(
+            Path.Combine(_directory, "missing-field.json"),
+            JsonSerializer.Serialize(missingField, DiffJsonContext.Default.DiffReport));
+
+        Assert.Equal(
+            1,
+            Program.Main(["baseline", "--baseline", baseline, "--current", emptyCurrent]));
+        Assert.Equal(
+            1,
+            Program.Main([
+                "baseline",
+                "--baseline",
+                baseline,
+                "--current",
+                Path.Combine(_directory, "missing-field.json"),
+            ]));
+    }
+
+    [Fact]
     public void Baseline_Write_EmitsAComparableTrimmedReport()
     {
         var current = Write("current.json", Report("0x00000001"));

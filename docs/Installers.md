@@ -4,21 +4,22 @@
 bundle itself is a drag-to-Applications DMG. **UX-16** added installer/package scripts on
 top of those bundles, and the release workflow now builds and publishes the Windows setup
 installers and Linux packages. Signing is conditional: Windows Authenticode needs a
-certificate, macOS notarization needs a Developer ID and keychain profile. Linux and
+certificate, macOS notarization needs a Developer ID Application identity, a Developer ID
+Installer identity for the `.pkg`, and a keychain profile. Linux and
 Windows release artifacts are verified with `SHA256SUMS` only; there are no Windows
 signatures or Linux GPG signatures. When a release is built from this workflow, the
 Windows setup installers and Linux packages are published as release assets and install
 directly from the downloaded file
 (`5do-<version>-win-x64-setup.exe`, `sudo apt install ./5do_<version>_amd64.deb`,
-`sudo dnf install ./5do-<version>-1.x86_64.rpm`, or
-`flatpak install --user ./5do-x86_64.flatpak`); no package repository is hosted. Nothing
+`sudo dnf install ./5do-<version>-1.linux.x86_64.rpm`, or
+`flatpak install --user ./5do-<version>-linux-x86_64.flatpak`); no package repository is hosted. Nothing
 is committed to this repository when the credentials are absent; the unsigned packages
 and installers remain usable.
 
 | Platform | Artifact | Script | Status |
 |---|---|---|---|
 | Windows | `5do-<version>-win-x64-setup.exe`, `win-arm64` | `packaging/windows/build-installer.ps1` | Unsigned Inno Setup installers built for both architectures by `build-bundle.yml`, included in the release asset set, and covered by the x64 silent install/launch/association/uninstall smoke test. Published beginning with v1.25.1; the installer restores pre-existing associations on uninstall only when 5DO still owns them and writes a `.5do-install` marker so setup-installed copies update via the next setup executable. The portable ZIP bundles remain available. The historical v1.25.0 release predates setup-installer publication and has no setup assets. |
-| Linux | `5do_<version>_amd64.deb`, `5do-<version>-1.x86_64.rpm`, `5do-<arch>.AppImage`, `5do-<arch>.flatpak` (x64 and arm64) | `packaging/linux/build-deb.sh`, `build-rpm.sh`, `build-appimage.sh`, `build-flatpak.sh` | Built; metadata, MIME, and AppStream validated; AppImage/Flatpak smoke-tested in CI; release assets validated with SHA256SUMS only |
+| Linux | `5do_<version>_amd64.deb` / `5do_<version>_arm64.deb`, `5do-<version>-1.linux.<rpm_arch>.rpm`, `5do-<version>-linux-<arch>.AppImage`, `5do-<version>-linux-<arch>.flatpak` (x64 and arm64) | `packaging/linux/build-deb.sh`, `build-rpm.sh`, `build-appimage.sh`, `build-flatpak.sh` | Built; metadata, MIME, and AppStream validated; AppImage/Flatpak smoke-tested in CI; release assets validated with SHA256SUMS only |
 | macOS | `5do-<version>-osx-<arch>.dmg`, `.pkg`, `.app` | `packaging/macos/build-macos-package.sh` | Built natively in CI; DMG is the published macOS bundle |
 
 The authoritative build instructions and script arguments are in
@@ -47,13 +48,17 @@ the same path the shell passes from a file association.
   signed. Without a certificate the installer is unsigned but fully functional.
 - **macOS Developer ID:** pass `--sign-identity` (or set `MACOS_SIGN_IDENTITY`). The
   script signs `5DO.app` with the hardened runtime and the JIT entitlements required by
-  the self-contained .NET apphost. Pass `--notary-profile` (or
-  `MACOS_NOTARY_PROFILE`) to submit and staple the DMG and PKG with `notarytool`.
+  the self-contained .NET apphost. Pass `--installer-sign-identity` (or
+  `MACOS_INSTALLER_SIGN_IDENTITY`) to sign the `.pkg` with `pkgbuild --sign`; an
+  installer identity requires an app identity. Pass `--notary-profile` (or
+  `MACOS_NOTARY_PROFILE`) to submit and staple the DMG and PKG with `notarytool`;
+  notarization requires both identities so the `.pkg` is signed before submission.
+  Without credentials, the DMG and `.pkg` remain unsigned.
 - **Linux:** release downloads are validated with `SHA256SUMS.txt` /
   `SHA256SUMS-linux.txt`; there are no detached `.asc` signatures and no keyring. The
   packages are release assets, not a hosted repository; users install them with
   `sudo apt install ./5do_<version>_amd64.deb` or
-  `sudo dnf install ./5do-<version>-1.x86_64.rpm`. The full runbook, verification
+  `sudo dnf install ./5do-<version>-1.linux.x86_64.rpm`. The full runbook, verification
   commands, and the optional mirror tooling are in
   [LinuxDistribution.md](LinuxDistribution.md).
 

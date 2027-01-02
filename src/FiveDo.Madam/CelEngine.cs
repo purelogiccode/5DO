@@ -415,28 +415,32 @@ internal sealed class CelEngine
                 continue;
             }
 
-            if ((_flags & CcbControl.LoadPlut) != CcbControl.None && !header.PlutDataInvalid)
+            _dataAddress = (_flags & CcbControl.CcbPreamble) != CcbControl.None
+                || header.PDataInvalid
+                    ? header.PData
+                    : header.PDataCursor;
+            _madam.WriteRegister(PDataRegister, _dataAddress);
+
+            if ((_flags & CcbControl.LoadPlut) != CcbControl.None)
             {
-                var count = bppIndex switch
-                {
-                    0 or 1 => 2,
-                    2 => 4,
-                    3 => 16,
-                    _ => 32,
-                };
-                _madam.LoadPlut(header.PlutData, count);
                 _madam.WriteRegister(PlutDataRegister, header.PlutData);
+                if (!header.PlutDataInvalid)
+                {
+                    var count = bppIndex switch
+                    {
+                        0 or 1 => 2,
+                        2 => 4,
+                        3 => 16,
+                        _ => 32,
+                    };
+                    _madam.LoadPlut(header.PlutData, count);
+                }
             }
 
             if ((_flags & CcbControl.Skip) != CcbControl.None || header.PDataInvalid)
             {
                 continue;
             }
-
-            _dataAddress = (_flags & CcbControl.CcbPreamble) != CcbControl.None
-                ? header.PData
-                : header.PDataCursor;
-            _madam.WriteRegister(PDataRegister, _dataAddress);
 
             _geometry.Flags = _flags;
             _geometry.ClipX = ClipX;

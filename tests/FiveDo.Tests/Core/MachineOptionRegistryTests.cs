@@ -83,6 +83,17 @@ public sealed class MachineOptionRegistryTests
     }
 
     [Fact]
+    public void Registry_RejectsUnknownFixModeBits()
+    {
+        var tuning = new EmulatorTuning { FixMode = unchecked((FixMode)0x8000_0000) };
+
+        MachineOptionValidationException exception = Assert.Throws<MachineOptionValidationException>(
+            tuning.Validate);
+
+        Assert.Equal("fixMode", exception.OptionKey);
+    }
+
+    [Fact]
     public void Registry_RejectsOutOfRangeArmClock()
     {
         var tuning = new EmulatorTuning { ArmClock = EmulatorConstants.ArmClock * 5 };

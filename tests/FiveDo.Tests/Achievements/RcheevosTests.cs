@@ -503,6 +503,104 @@ public sealed class RcheevosTests
         Assert.False(RcProgressCodec.TryDeserialize(progress, "game-b", runtime));
     }
 
+    [Fact]
+    public void FloatConversionsWrapNegativeValues()
+    {
+        RcTypedValue negative = RcTypedValue.FromFloat(-1f);
+        RcTypedValue.Convert(ref negative, RcValueType.Unsigned);
+        Assert.Equal(0xFFFFFFFFu, negative.U32);
+
+        RcTypedValue fractional = RcTypedValue.FromFloat(-3.14159f);
+        RcTypedValue.Convert(ref fractional, RcValueType.Unsigned);
+        Assert.Equal(0xFFFFFFFDu, fractional.U32);
+
+        RcTypedValue wrapped = RcTypedValue.FromFloat(4294967296f);
+        RcTypedValue.Convert(ref wrapped, RcValueType.Unsigned);
+        Assert.Equal(0u, wrapped.U32);
+    }
+
+    [Fact]
+    public void FloatCompareTreatsNaNAccordingToUpstream()
+    {
+        RcTypedValue nan = RcTypedValue.FromFloat(float.NaN);
+        Assert.False(RcTypedValue.Compare(nan, nan, RcOperator.Eq));
+        Assert.True(RcTypedValue.Compare(nan, nan, RcOperator.Ne));
+    }
+
+    [Fact]
+    public void RecallEqualityChecksAccessTypeAndValue()
+    {
+        var plain = new RcMemRef(0x10, RcMemSize.Bits8);
+        var addressRecall = new RcOperand
+        {
+            Type = RcOperandType.Recall,
+            MemRefAccessType = RcOperandType.Address,
+            MemRef = plain,
+            Size = RcMemSize.Bits8,
+        };
+        var deltaRecall = new RcOperand
+        {
+            Type = RcOperandType.Recall,
+            MemRefAccessType = RcOperandType.Delta,
+            MemRef = plain,
+            Size = RcMemSize.Bits8,
+        };
+        var constOne = new RcOperand
+        {
+            Type = RcOperandType.Recall,
+            MemRefAccessType = RcOperandType.Const,
+            Num = 1,
+            Size = RcMemSize.Bits32,
+        };
+        var constTwo = new RcOperand
+        {
+            Type = RcOperandType.Recall,
+            MemRefAccessType = RcOperandType.Const,
+            Num = 2,
+            Size = RcMemSize.Bits32,
+        };
+
+        Assert.False(RcOperand.AreEqual(addressRecall, deltaRecall));
+        Assert.False(RcOperand.AreEqual(constOne, constTwo));
+        Assert.True(RcOperand.AreEqual(constOne, constOne.Clone()));
+    }
+
+    [Fact]
+    public void SubSourceFloatConstantChainMatchesUpstream()
+    {
+        var memory = new TestMemory([0x00, 0x12]);
+        RcTrigger trigger = RcTrigger.Parse("B:f1.0_B:0xH0000_0xH0001=10");
+
+        Assert.False(trigger.Test(memory.Peek, memory));
+        memory.Bytes[0] = 7;
+        Assert.True(trigger.Test(memory.Peek, memory));
+    }
+
+    [Fact]
+    public void ChainedSubSourceResetsDeltaParentToAddress()
+    {
+        var memory = new TestMemory([0x05, 0x12, 0x10]);
+        RcTrigger trigger = RcTrigger.Parse("B:d0xH0000_B:0xH0001_0xH0002=17");
+
+        // d0xH0000 is normalized to a plain read: -(5) - 18 + 16 = -7,
+        // compared against 17 as unsigned fails on the first frame.
+        Assert.False(trigger.Test(memory.Peek, memory));
+    }
+
+    [Fact]
+    public void RichPresenceUnescapeHandlesEscapedAndTrailingBackslashes()
+    {
+        var memory = new TestMemory([0]);
+        RcRichPresence doubled = RcRichPresence.Parse("Display:\nA\\\\B");
+        Assert.Equal("A\\B", doubled.Evaluate(memory.Peek, memory));
+
+        RcRichPresence escaped = RcRichPresence.Parse("Display:\nA\\B");
+        Assert.Equal("AB", escaped.Evaluate(memory.Peek, memory));
+
+        RcRichPresence trailing = RcRichPresence.Parse("Display:\nA\\");
+        Assert.Equal("A", trailing.Evaluate(memory.Peek, memory));
+    }
+
     private static RcOperand ParseOperand(string text)
     {
         var cursor = new RcCursor(text);

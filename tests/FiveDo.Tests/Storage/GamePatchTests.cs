@@ -413,6 +413,60 @@ public sealed class GamePatchTests
     }
 
     [Fact]
+    public void Load_ForcesDocumentGameIdToTheRequestedFileId()
+    {
+        string directory = CreateDirectory();
+        try
+        {
+            string patchRoot = Path.Combine(directory, "patches");
+            GamePatchDocument other = GamePatchDocument.Create("XYZ999");
+            GamePatchStore.Save(patchRoot, other);
+            File.Copy(
+                GamePatchStore.ResolveDocumentPath(patchRoot, "XYZ999"),
+                GamePatchStore.ResolveDocumentPath(patchRoot, "ABC123"));
+
+            GamePatchDocument loaded = GamePatchStore.Load(patchRoot, "abc123");
+            Assert.Equal("ABC123", loaded.GameId);
+
+            GamePatchStore.Save(patchRoot, loaded);
+            Assert.True(File.Exists(GamePatchStore.ResolveDocumentPath(patchRoot, "ABC123")));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void UpdateEntry_PerGameOperationsDoNotMutateAGlobalEntry()
+    {
+        string directory = CreateDirectory();
+        try
+        {
+            string patchRoot = Path.Combine(directory, "patches");
+            string patchPath = Path.Combine(directory, "shared.ips");
+            File.WriteAllBytes(patchPath, BuildIps((10, new byte[] { 1 })));
+            GamePatchEntry global = GamePatchStore.Import(
+                patchRoot,
+                patchPath,
+                gameId: null,
+                new GamePatchImportOptions { Enabled = true });
+
+            Assert.False(GamePatchStore.SetEnabled(patchRoot, "ABC123", global.Id, enabled: false));
+            Assert.False(GamePatchStore.Remove(patchRoot, "ABC123", global.Id));
+            GamePatchEntry stored = Assert.Single(GamePatchStore.Load(patchRoot, null).Patches);
+            Assert.True(stored.Enabled);
+
+            Assert.True(GamePatchStore.SetEnabled(patchRoot, string.Empty, global.Id, enabled: false, global: true));
+            Assert.False(GamePatchStore.Load(patchRoot, null).Patches[0].Enabled);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Verify_DetectsAMissingOrModifiedPatchFile()
     {
         string directory = CreateDirectory();

@@ -130,7 +130,10 @@ pwsh -NoProfile -File packaging/package-bundle.ps1 `
 
 The script merges the two publish outputs, verifies that shared files are identical,
 removes PDB/XML files, copies the README/license/notices/whatsnew/release notes, and
-writes `PACKAGE.txt`, the versioned bundle, and `SHA256SUMS.txt`. On macOS it also runs
+writes `PACKAGE.txt`, the versioned bundle, and `SHA256SUMS.txt`. The `PACKAGE.txt`
+`built:` timestamp and tarball mtimes derive from `SOURCE_DATE_EPOCH`, or the last commit
+timestamp when it is not set (falling back to `0`), so repeated packaging from the same
+commit is deterministic. On macOS it also runs
 `packaging/macos/build-macos-package.sh` against the staged bundle and adds the DMG hash
 to `SHA256SUMS.txt`.
 
@@ -220,7 +223,7 @@ bash packaging/linux/build-flatpak.sh \
 ```
 
 The scripts require `dpkg-deb` (dpkg), `rpmbuild` (rpm-build), `appimagetool`,
-`zsyncmake` (zsync), and `flatpak` plus `flatpak-builder`. `build-flatpak.sh` writes `5do-<arch>.flatpak` from
+`zsyncmake` (zsync), and `flatpak` plus `flatpak-builder`. `build-flatpak.sh` writes `5do-<version>-linux-<arch>.flatpak` from
 `packaging/linux/io.github.purelogiccode.FiveDO.yml`, installs the
 `org.freedesktop.Platform//26.08` runtime/SDK from Flathub when it is missing (pass
 `--no-install-deps` to skip), and keeps the OSTree repository with `--repo-dir` for a
@@ -285,13 +288,16 @@ bash packaging/macos/build-macos-package.sh \
   --bundle artifacts/bundle/osx-arm64 --rid osx-arm64 --version 1.6.0 \
   --output artifacts/installers \
   --sign-identity "Developer ID Application: Example (TEAMID)" \
+  --installer-sign-identity "Developer ID Installer: Example (TEAMID)" \
   --notary-profile "5do-notary"
 ```
 
 Signing uses `codesign --options runtime` with the JIT entitlements in
-`packaging/macos/entitlements.plist`. Notarization uses `notarytool` and staples the
-ticket to both artifacts. Without credentials, keep the unsigned `.dmg`/`.pkg` or use
-the portable tarball.
+`packaging/macos/entitlements.plist`; `--installer-sign-identity` (or
+`MACOS_INSTALLER_SIGN_IDENTITY`) signs the `.pkg` with `pkgbuild --sign`.
+`--notary-profile` (or `MACOS_NOTARY_PROFILE`) requires both identities, and
+notarization uses `notarytool` to submit and staple the ticket to both artifacts.
+Without credentials, keep the unsigned `.dmg`/`.pkg` or use the portable tarball.
 
 ## CI
 
@@ -303,8 +309,12 @@ AppImage, and Flatpak artifacts for both architectures, validates their metadata
 installs the `.deb` to verify the desktop integration and each `.flatpak` to run the CLI
 inside the sandbox, writes `SHA256SUMS-linux.txt`, and publishes them as GitHub release
 assets. There is no hosted package repository and no GPG signing.
-`.github/workflows/release.yml` publishes the bundles, Windows setup installers, Linux
-packages, and the checksum manifests to the GitHub release.
+`.github/workflows/release.yml` first validates that the release tag (`v<version>`)
+matches `Directory.Build.props` `<Version>` and passes the resolved ref and version to
+the bundle, Linux-package, and publish jobs; the Linux package jobs also verify the
+extracted bundle's `PACKAGE.txt` version before packaging. It then publishes the bundles,
+Windows setup installers, Linux packages, and the checksum manifests to the GitHub
+release.
 
 The Windows/Linux archives and the macOS DMG are the portable bundles; the Windows setup
 installers are published alongside them. Unsigned installers can be produced locally and

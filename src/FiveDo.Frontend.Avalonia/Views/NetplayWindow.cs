@@ -646,12 +646,37 @@ internal sealed class NetplayWindow : Window
                 },
                 cancellationToken)
             .ConfigureAwait(true);
-        LobbyNetplaySession lobby = LobbyNetplaySession.ForHost(
-            lobbyUri,
-            room,
-            SelectedTransportMode(),
-            TimeSpan.FromSeconds(3),
-            allowInsecure);
+        LobbyNetplaySession lobby;
+        try
+        {
+            lobby = LobbyNetplaySession.ForHost(
+                lobbyUri,
+                room,
+                SelectedTransportMode(),
+                TimeSpan.FromSeconds(3),
+                allowInsecure);
+        }
+        catch (Exception exception) when (exception is FormatException or ArgumentException)
+        {
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await client
+                    .CloseRoomAsync(room.Room.JoinCode, room.HostToken, timeout.Token)
+                    .ConfigureAwait(true);
+            }
+            catch (Exception closeException) when (closeException is LobbyApiException
+                or HttpRequestException
+                or SocketException
+                or IOException
+                or JsonException
+                or TaskCanceledException)
+            {
+                _logger.Debug(closeException, "Could not close the lobby room {Room}.", room.Room.JoinCode);
+            }
+
+            throw;
+        }
         _roomCode.Text = lobby.JoinCode;
         _roomCodeRow.IsVisible = true;
         _copyInvite.IsVisible = true;
@@ -1192,6 +1217,11 @@ internal sealed class NetplayWindow : Window
     {
         if (IPAddress.TryParse(host, out IPAddress? address))
         {
+            if (address.AddressFamily != AddressFamily.InterNetwork)
+            {
+                throw new ArgumentException("The host address has no IPv4 endpoint.", nameof(host));
+            }
+
             return address;
         }
 

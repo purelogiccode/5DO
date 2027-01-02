@@ -78,9 +78,10 @@ def main() -> int:
         if not row.get("frame"):
             problems.append(f"{row.get('file')}: missing capture frame")
         screenshot = row.get("screenshot") or ""
+        screenshot_path = Path(screenshot.replace("\\", "/"))
         if not screenshot:
             problems.append(f"{row.get('file')}: missing screenshot path")
-        elif not Path(screenshot).exists():
+        elif not screenshot_path.exists():
             problems.append(f"{row.get('file')}: screenshot missing on disk: {screenshot}")
         peer_playable = (
             title.get("fourDo") in ("Good", "Playable") and not title.get("fourDoInvalid")

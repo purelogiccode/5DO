@@ -96,10 +96,14 @@ public static class DiagnosticsBundle
         "LibraryFolders",
         "LibraryMetadataPath",
         "NvramDirectory",
+        "PatchesDirectory",
+        "DiscDatPath",
+        "OdeRoot",
         "AudioDevice",
         "BiosOverrides",
         "RetroAchievementsUsername",
         "RetroAchievementsToken",
+        "RetroAchievementsWebApiKey",
         "RetroAchievementsHost",
         "DonationEmail",
     ];
@@ -176,10 +180,10 @@ public static class DiagnosticsBundle
                 manifest["logFiles"] = logFiles;
 
                 var evidence = new JsonArray();
-                AddEvidence(archive, entries, evidence, "state.bin", options.StatePath, ref scrubHits);
-                AddEvidence(archive, entries, evidence, "frame.png", options.FramePath, ref scrubHits);
-                AddEvidence(archive, entries, evidence, "input.replay", options.MoviePath, ref scrubHits);
-                AddEvidence(archive, entries, evidence, "m2-state.bin", options.M2StatePath, ref scrubHits);
+                AddEvidence(archive, entries, evidence, "state.bin", options.StatePath);
+                AddEvidence(archive, entries, evidence, "frame.png", options.FramePath);
+                AddEvidence(archive, entries, evidence, "input.replay", options.MoviePath);
+                AddEvidence(archive, entries, evidence, "m2-state.bin", options.M2StatePath);
                 if (!string.IsNullOrWhiteSpace(options.HardwareSnapshotPath)
                     && File.Exists(options.HardwareSnapshotPath))
                 {
@@ -345,8 +349,7 @@ public static class DiagnosticsBundle
         List<string> entries,
         JsonArray manifest,
         string entryName,
-        string? path,
-        ref int hits)
+        string? path)
     {
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
@@ -362,7 +365,6 @@ public static class DiagnosticsBundle
 
         entries.Add(entryName);
         manifest.Add((JsonNode?)JsonValue.Create(entryName));
-        hits++;
     }
 
     private static void AddTextEntry(

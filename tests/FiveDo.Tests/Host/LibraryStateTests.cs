@@ -375,6 +375,18 @@ public sealed class LibraryStateTests
         Assert.Single(LibraryQuery.Apply(entries, "electronic", LibraryFilter.All, LibrarySort.Title));
         Assert.Equal(favorite, LibraryQuery.Apply(entries, string.Empty, LibraryFilter.All, LibrarySort.MostPlayed)[0]);
         Assert.Equal(unplayed, LibraryQuery.Apply(entries, string.Empty, LibraryFilter.All, LibrarySort.ReleaseYear)[0]);
+        GameLibraryEntry undated = CreateEntry(Path.Combine(directory.Path, "c.iso"), "CCCCCCCC")
+            with
+        {
+            ReleaseYear = string.Empty,
+        };
+        GameLibraryEntry[] yearEntries = [favorite, undated, unplayed];
+        GameLibraryEntry[] sorted = [.. LibraryQuery.Apply(
+            yearEntries,
+            string.Empty,
+            LibraryFilter.All,
+            LibrarySort.ReleaseYear)];
+        Assert.Equal([unplayed, favorite, undated], sorted);
         Assert.Equal(unplayed, LibraryQuery.Apply(entries, string.Empty, LibraryFilter.All, LibrarySort.Publisher)[0]);
     }
 

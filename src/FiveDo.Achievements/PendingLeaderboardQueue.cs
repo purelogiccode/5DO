@@ -71,7 +71,8 @@ internal sealed class PendingLeaderboardQueue
         if (entry.LeaderboardId == 0
             || entry.GameId == 0
             || string.IsNullOrWhiteSpace(entry.GameHash)
-            || string.IsNullOrWhiteSpace(entry.Username))
+            || string.IsNullOrWhiteSpace(entry.Username)
+            || entry.CompletedAtUtc <= DateTimeOffset.UnixEpoch)
         {
             return false;
         }
@@ -285,7 +286,8 @@ internal sealed class PendingLeaderboardQueue
             || gameId == 0
             || hash.Length == 0
             || username.Length == 0
-            || completedAt <= 0)
+            || completedAt <= 0
+            || completedAt > DateTimeOffset.MaxValue.ToUnixTimeSeconds())
         {
             return null;
         }

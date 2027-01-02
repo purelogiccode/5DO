@@ -51,6 +51,18 @@ public sealed class BenchmarkGateTests
     }
 
     [Fact]
+    public void Evaluate_RejectsNonFiniteMetrics()
+    {
+        IReadOnlyList<string> failures = BenchmarkGate.Evaluate(
+            double.NaN,
+            double.PositiveInfinity,
+            double.NaN,
+            double.NegativeInfinity);
+
+        Assert.Equal(4, failures.Count);
+    }
+
+    [Fact]
     public void Evaluate_ReportsEveryFailureAtOnce()
     {
         IReadOnlyList<string> failures = BenchmarkGate.Evaluate(64, 9.0, 9.0, 20.0);

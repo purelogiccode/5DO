@@ -141,7 +141,14 @@ public sealed class M2SessionRunner : IDisposable
                 Monitor.Wait(_gate, 20);
             }
 
-            return _paused && !_faulted && _thread.IsAlive;
+            if (_paused && !_faulted && _thread.IsAlive)
+            {
+                return true;
+            }
+
+            _pauseRequests = Math.Max(0, _pauseRequests - 1);
+            Monitor.PulseAll(_gate);
+            return false;
         }
     }
 

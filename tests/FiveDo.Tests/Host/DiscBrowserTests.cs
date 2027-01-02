@@ -219,6 +219,40 @@ public sealed class DiscBrowserTests
     }
 
     [Fact]
+    public void ExtractAll_AvoidsOverwritingFilesWhoseNamesSanitizeToTheSamePath()
+    {
+        var image = SyntheticOperaDisc.Build(
+            [
+                new SyntheticOperaDisc.EntrySpec("BAD?NAME.BIN", IsDirectory: false, Lba: 2, LengthBytes: 3),
+                new SyntheticOperaDisc.EntrySpec("BAD*NAME.BIN", IsDirectory: false, Lba: 3, LengthBytes: 4),
+            ],
+            blockCount: 5);
+        SyntheticOperaDisc.WriteFile(image, 2, "one"u8);
+        SyntheticOperaDisc.WriteFile(image, 3, "two2"u8);
+
+        using var disc = new MemoryDisc(image);
+        using var browser = DiscBrowser.Create(disc);
+        using var destination = new TempDirectory();
+
+        DiscExtractionResult result = browser.ExtractAll(destination.Path);
+
+        Assert.Equal(2, result.Files);
+        string[] contents = Directory
+            .GetFiles(destination.Path)
+            .Select(File.ReadAllText)
+            .OrderBy(text => text, StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(["one", "two2"], contents);
+    }
+
+    [Fact]
+    public void SanitizeFileName_PrefixesReservedMultiDotNames()
+    {
+        Assert.Equal("_CON.foo.bar", DiscBrowser.SanitizeFileName("CON.foo.bar"));
+        Assert.Equal("_LPT1.a.b", DiscBrowser.SanitizeFileName("LPT1.a.b"));
+    }
+
+    [Fact]
     public void Open_ReadsAnIsoFileAndDetectsTheFormat()
     {
         var image = SyntheticOperaDisc.Build(

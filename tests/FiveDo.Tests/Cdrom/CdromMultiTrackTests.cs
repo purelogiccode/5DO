@@ -106,6 +106,24 @@ public sealed class CdromMultiTrackTests
     }
 
     [Fact]
+    public void Load_AcceptsAudioPlaybackInTracksBeyondTheVolumeHeader()
+    {
+        var cd = new CdromDevice { ArmClock = 750 };
+        cd.InsertDisc(new TrackedMemoryDisc(dataSectors: 4, audioSectors: 2, declaredBlocks: 4));
+        Send(cd, 0x0F, 0x02, 0x00, 0x02);
+        Assert.True(cd.IsAudioPlaying);
+
+        var writer = new StateWriter();
+        cd.Save(writer);
+        var loaded = new CdromDevice { ArmClock = 750 };
+        loaded.InsertDisc(new TrackedMemoryDisc(dataSectors: 4, audioSectors: 2, declaredBlocks: 4));
+        loaded.Load(new StateReader(writer.WrittenSpan.ToArray()));
+
+        Assert.True(loaded.IsAudioPlaying);
+        Assert.Equal(cd.AudioPositionLba, loaded.AudioPositionLba);
+    }
+
+    [Fact]
     public void EjectAndInjectCycleTheVirtualTray()
     {
         var cd = new CdromDevice();

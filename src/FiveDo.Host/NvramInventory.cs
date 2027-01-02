@@ -214,7 +214,8 @@ public static class NvramInventory
     {
         ArgumentNullException.ThrowIfNull(file);
         var game = string.IsNullOrEmpty(file.GameId) ? "shared" : file.GameId;
-        var stem = $"nvram-{game}-v{file.Version.ToString(CultureInfo.InvariantCulture)}-{now:yyyyMMdd-HHmmss}";
+        var timestamp = now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        var stem = $"nvram-{game}-v{file.Version.ToString(CultureInfo.InvariantCulture)}-{timestamp}";
         return BiosInventory.SanitizeFileName(stem) + ".ram";
     }
 
@@ -223,7 +224,7 @@ public static class NvramInventory
     /// <returns>A safe folder name.</returns>
     public static string SuggestBackupFolderName(DateTimeOffset now)
     {
-        return $"nvram-backup-{now:yyyyMMdd-HHmmss}";
+        return "nvram-backup-" + now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
     }
 
     private static string? ResolveGameName(string? gameId)

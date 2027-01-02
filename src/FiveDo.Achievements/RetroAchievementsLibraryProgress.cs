@@ -62,6 +62,7 @@ public static class RetroAchievementsLibraryProgress
                 .ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
             or ArgumentException
             or InvalidOperationException
             or NotSupportedException
@@ -155,9 +156,9 @@ public static class RetroAchievementsLibraryProgress
                 Error: string.Empty);
         }
         catch (Exception exception) when (exception is HttpRequestException
-            or TaskCanceledException
             or IOException
-            or InvalidDataException)
+            or InvalidDataException
+            || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
             log.Debug("RetroAchievements progress request failed.", exception);
             return Failure($"RetroAchievements is unavailable: {exception.Message}");

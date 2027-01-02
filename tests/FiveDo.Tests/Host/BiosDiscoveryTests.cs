@@ -82,6 +82,17 @@ public sealed class BiosDiscoveryTests
             candidate.Path,
             biosFolder,
             StringComparison.Ordinal));
+
+        var withSeparator = BiosDiscovery.DefaultFolders(
+            overrideDirectory: biosFolder + Path.DirectorySeparatorChar,
+            dataDirectory: folder.Path,
+            applicationDirectory: folder.Path,
+            userProfile: folder.Path,
+            documentsDirectory: folder.Path);
+        Assert.Single(withSeparator, candidate => string.Equals(
+            candidate.Path,
+            biosFolder,
+            StringComparison.Ordinal));
     }
 
     private static byte[] CreateBios()

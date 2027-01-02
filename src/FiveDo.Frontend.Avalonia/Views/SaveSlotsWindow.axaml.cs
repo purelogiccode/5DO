@@ -21,7 +21,7 @@ public partial class SaveSlotsWindow : Window, IDisposable
     private readonly IAppLogger _logger = SerilogAppLogger.Create(LogCategory.Host);
     private readonly SaveStateSlotManager _manager;
     private readonly Func<int, SaveStateSlotInfo?> _saveCurrent;
-    private readonly Action<int> _load;
+    private readonly Func<int, string?> _load;
     private readonly Action<int> _delete;
     private readonly Func<IReadOnlyList<SaveStateSlotInfo>>? _listSlots;
     private readonly Func<SaveStateSlotInfo, string?, string?, SaveStateSlotInfo>? _updateSlotDetails;
@@ -36,7 +36,7 @@ public partial class SaveSlotsWindow : Window, IDisposable
         : this(
             new SaveStateSlotManager(Path.Combine(AppSettingsStore.DefaultDirectory, "states")),
             _ => null,
-            _ => { },
+            _ => null,
             _ => { })
     {
     }
@@ -44,7 +44,7 @@ public partial class SaveSlotsWindow : Window, IDisposable
     /// <summary>Creates the dialog.</summary>
     /// <param name="manager">Slot manager.</param>
     /// <param name="saveCurrent">Saves the running machine to a slot and returns its info, or null when unavailable.</param>
-    /// <param name="load">Loads a slot into the running machine.</param>
+    /// <param name="load">Loads a slot into the running machine and returns an error, or null on success.</param>
     /// <param name="delete">Deletes a slot.</param>
     /// <param name="allowLoad">
     /// Whether load operations are permitted. Hardcore mode still allows creating and
@@ -57,7 +57,7 @@ public partial class SaveSlotsWindow : Window, IDisposable
     public SaveSlotsWindow(
         SaveStateSlotManager manager,
         Func<int, SaveStateSlotInfo?> saveCurrent,
-        Action<int> load,
+        Func<int, string?> load,
         Action<int> delete,
         bool allowLoad = true,
         string? currentGameId = null,
@@ -216,13 +216,30 @@ public partial class SaveSlotsWindow : Window, IDisposable
     private void OnSaveCurrent(object? sender, RoutedEventArgs e)
     {
         var slot = SelectedSlot();
-        SaveStateSlotInfo? info = _saveCurrent(slot);
+        SaveStateSlotInfo? info;
+        try
+        {
+            info = _saveCurrent(slot);
+        }
+        catch (Exception exception) when (exception is InvalidStateException
+            or IOException
+            or InvalidDataException
+            or UnauthorizedAccessException
+            or ArgumentException
+            or NotSupportedException
+            or InvalidOperationException)
+        {
+            StatusText.Text = $"State could not be saved: {exception.Message}";
+            return;
+        }
+
         if (info is null)
         {
             StatusText.Text = "Load a BIOS and disc before saving.";
             return;
         }
 
+        _manager.Select(slot);
         StatusText.Text = $"Saved slot {info.DisplaySlot}.";
         Refresh();
     }
@@ -255,6 +272,7 @@ public partial class SaveSlotsWindow : Window, IDisposable
             _delete(slot);
         }
 
+        _manager.Select(slot);
         StatusText.Text = $"Deleted slot {slot + 1}.";
         Refresh();
     }
@@ -279,20 +297,23 @@ public partial class SaveSlotsWindow : Window, IDisposable
             return;
         }
 
-        _load(slot);
+        string? error = _load(slot);
+        if (error is not null)
+        {
+            StatusText.Text = $"State could not be loaded: {error}";
+            return;
+        }
+
+        _manager.Select(slot);
         StatusText.Text = $"Loaded slot {slot + 1}.";
         Refresh();
     }
 
     private int SelectedSlot()
     {
-        if (SlotList.SelectedItem is SaveStateSlotInfo info)
-        {
-            _manager.Select(info.Slot);
-            return info.Slot;
-        }
-
-        return _manager.CurrentSlot;
+        return SlotList.SelectedItem is SaveStateSlotInfo info
+            ? info.Slot
+            : _manager.CurrentSlot;
     }
 
     private void OnFilterChanged(object? sender, SelectionChangedEventArgs e)

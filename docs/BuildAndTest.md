@@ -60,12 +60,15 @@ src/
   FiveDo.Input/              # controller state, PBUS, profiles, scripts
   FiveDo.Tas/                # TAS movie container, record/replay, branching
   FiveDo.Diagnostics/        # logging, tracing, PNG/frame dumps, benchmark gates
+  FiveDo.Achievements/       # RetroAchievements client, rcheevos engine, queues
+  FiveDo.M2/                 # pure C# 3DO M2 sibling core (PPC602, BDA/TE, MPEG, audio)
   FiveDo.Machine/            # composition root, frame loop, Quartz
   FiveDo.Host/               # core runner, pacing, settings, save slots, library, fixes
   FiveDo.Cli/                # headless commands
   FiveDo.Frontend.Avalonia/  # desktop shell and GPU probe
 tests/FiveDo.Tests/          # xUnit tests, one folder per subsystem
 benchmarks/FiveDo.Benchmarks # stopwatch frame benchmark and CI gate
+benchmarks/FiveDo.M2.Benchmarks # M2 CPU/TE/machine and local-media benchmark modes
 packaging/                   # bundle/archive scripts and Linux desktop entry
 tools/                       # release soak and HQx rule-table generation
 docs/                        # this documentation set
@@ -93,9 +96,9 @@ changed. Publish from a clean checkout and restore those files afterwards if you
 `-p:PublishTrimmed=true` on the command line: the property propagates to every project
 reference and can add RID-specific `ILLink` entries to their lock files.
 
-The current suite is **2,997 tests** (verified 2026-12-10) and completes in about 35
-seconds on the development machine. The build treats warnings as errors and runs the .NET
-analyzers plus Meziantou and Roslynator analyzers.
+The current suite is **4,248 tests** (verified 2027-01-02, including 276 M2 tests) and
+completes in about 2-3 minutes on the development machine. The build treats warnings as
+errors and runs the .NET analyzers plus Meziantou and Roslynator analyzers.
 
 Debug builds compile the emulator core projects (`FiveDo.Core`, `Cpu`, `Memory`,
 `Machine`, `Madam`, `Clio`, `Dsp`, `Sport`, `Video`, `Xbus`, `Cdrom`, and `Host`) with

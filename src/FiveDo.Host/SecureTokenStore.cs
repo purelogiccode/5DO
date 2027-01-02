@@ -167,13 +167,19 @@ public sealed class SecureTokenStore
 
         try
         {
-            return Backend switch
+            bool saved = Backend switch
             {
                 TokenBackend.WindowsDpapi => SaveDpapi(token),
                 TokenBackend.MacKeychain => SaveMacKeychain(token),
                 TokenBackend.LinuxSecret => SaveSecretTool(token),
                 _ => false,
             };
+            if (saved)
+            {
+                LastLoadFailed = false;
+            }
+
+            return saved;
         }
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException
@@ -193,12 +199,13 @@ public sealed class SecureTokenStore
     {
         if (!IsAvailable)
         {
+            LastLoadFailed = false;
             return true;
         }
 
         try
         {
-            return Backend switch
+            bool cleared = Backend switch
             {
                 TokenBackend.WindowsDpapi => ClearDpapi(),
                 TokenBackend.MacKeychain => ClearMacKeychain(),
@@ -207,6 +214,12 @@ public sealed class SecureTokenStore
                     stdin: null).ExitCode == 0,
                 _ => true,
             };
+            if (cleared)
+            {
+                LastLoadFailed = false;
+            }
+
+            return cleared;
         }
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException
@@ -326,9 +339,15 @@ public sealed class SecureTokenStore
 
     private string? LoadMacKeychain()
     {
-        if (TryLoadMacKeychainNative(_service, _account, out string? token))
+        if (TryLoadMacKeychainNative(_service, _account, out string? token, out bool nativeUnavailable))
         {
             return token;
+        }
+
+        if (!nativeUnavailable)
+        {
+            LastLoadFailed = true;
+            return null;
         }
 
         CommandResult result = RunMacSecurity(
@@ -349,12 +368,17 @@ public sealed class SecureTokenStore
 
     private bool SaveMacKeychain(string token)
     {
-        if (TrySaveMacKeychainNative(_service, _account, token))
+        if (TrySaveMacKeychainNative(_service, _account, token, out bool nativeUnavailable))
         {
             return true;
         }
 
-        // Fallback for hosts where the Security framework binding is unavailable.
+        if (!nativeUnavailable)
+        {
+            return false;
+        }
+
+        // Fallback only for hosts where the Security framework binding is unavailable.
         // The native path above keeps the token out of process arguments.
         CommandResult result = RunMacSecurity(
             ["add-generic-password", "-U", "-a", _account, "-s", _service, "-w", token],
@@ -364,9 +388,14 @@ public sealed class SecureTokenStore
 
     private bool ClearMacKeychain()
     {
-        if (TryClearMacKeychainNative(_service, _account))
+        if (TryClearMacKeychainNative(_service, _account, out bool nativeUnavailable))
         {
             return true;
+        }
+
+        if (!nativeUnavailable)
+        {
+            return false;
         }
 
         return RunMacSecurity(
@@ -490,9 +519,11 @@ public sealed class SecureTokenStore
     private static bool TryLoadMacKeychainNative(
         string service,
         string account,
-        out string? token)
+        out string? token,
+        out bool nativeUnavailable)
     {
         token = null;
+        nativeUnavailable = false;
         IntPtr query = IntPtr.Zero;
         IntPtr result = IntPtr.Zero;
         IntPtr serviceString = IntPtr.Zero;
@@ -567,6 +598,7 @@ public sealed class SecureTokenStore
             or OverflowException)
         {
             _ = exception;
+            nativeUnavailable = true;
             return false;
         }
         finally
@@ -593,8 +625,13 @@ public sealed class SecureTokenStore
         }
     }
 
-    private static bool TrySaveMacKeychainNative(string service, string account, string token)
+    private static bool TrySaveMacKeychainNative(
+        string service,
+        string account,
+        string token,
+        out bool nativeUnavailable)
     {
+        nativeUnavailable = false;
         IntPtr query = IntPtr.Zero;
         IntPtr update = IntPtr.Zero;
         IntPtr add = IntPtr.Zero;
@@ -658,6 +695,7 @@ public sealed class SecureTokenStore
             or InvalidOperationException)
         {
             _ = exception;
+            nativeUnavailable = true;
             return false;
         }
         finally
@@ -694,8 +732,12 @@ public sealed class SecureTokenStore
         }
     }
 
-    private static bool TryClearMacKeychainNative(string service, string account)
+    private static bool TryClearMacKeychainNative(
+        string service,
+        string account,
+        out bool nativeUnavailable)
     {
+        nativeUnavailable = false;
         IntPtr query = IntPtr.Zero;
         IntPtr serviceString = IntPtr.Zero;
         IntPtr accountString = IntPtr.Zero;
@@ -733,6 +775,7 @@ public sealed class SecureTokenStore
             or InvalidOperationException)
         {
             _ = exception;
+            nativeUnavailable = true;
             return false;
         }
         finally

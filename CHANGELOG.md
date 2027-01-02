@@ -17,6 +17,83 @@ maintenance release, the 1.21.0 desktop lobby, the 1.20.0 VPS/CLI lobby, the 1.1
 direct-IP netplay, and the 1.18.x MDS/CCD, MP4, interpolation, void-bar, and live-clock
 features.
 
+## [Unreleased] - 2027-01-02
+
+Post-v1.28.3 work on `master`: 3DO M2 sibling-core integration and performance
+passes, followed by a full-codebase deep review. No release tag has been created for
+this section yet; save-state formats and recorded compatibility baselines are unchanged.
+
+### Fixed
+
+- **3DO M2 core deep review.** CDE DMA reset now suppresses a simultaneous start and
+  `StartDma` validates/rolls back control, timer, and interrupt state on rejected
+  transfers; MPEG-16bpp picture formatting uses two bytes per pixel; Triangle Engine
+  text mode reads the master-mode disable bit, constant-W perspective paths require the
+  supported range, 16-bit source destination-blend sets the one-bit flag, destination
+  alpha state updates before framebuffer clipping, and texture/PIP/MMDMA reads and copies
+  wrap at the end of RAM instead of indexing past it.
+- **3DO machine/CEL state parsing.** Unknown state sections now obey the
+  `Warn`/`Reject` policy independently of their version; unknown `FixMode` bits are
+  rejected; CEL pointer registers latch on skipped and invalid CCBs and invalid PLUT
+  pointers latch without loading; CD-DA state loading validates against the physical
+  audio sector limit.
+- **Core runner, rewind, recording, and IPC lifecycle.** `ReplacePbusSource` always
+  keeps the latency timestamp wrapper; rewind clamps `PresentedFrames` and targets the
+  oldest retained frame for non-positive counts; PAL rewind capacity uses the machine
+  frame rate; run-ahead disables itself after a rejected snapshot fallback; MP4
+  decimation keeps the first frame and normalizes completion failures while cancellation
+  only abandons the wait; IPC request size is checked client-side, cancellation faults
+  the connection, disposal no longer races the send semaphore, connect timeouts map to
+  `IpcClientException`, and server handler registration cannot race connection cleanup.
+- **Netplay and lobby.** Lobby rooms are closed on host failure/exception paths and
+  invalid room data; host/join address resolution requires IPv4; the join packet is
+  included in host `bytesReceived`, rejection/NACK/delay sends are counted; 3/4-player
+  and spectator sessions receive the complete negotiated per-player delay profile before
+  the state transfer; high delays (>7 frames) still include the current frame in input
+  packets; zero-frame runs keep their previous hashes; the CLI reports its own local
+  delay; the desktop join path rejects IPv6 and cleans up failed host lobbies.
+- **Storage, BIOS, patches, library, and diagnostics.** Physical Windows TOC parsing
+  reads the big-endian SCSI length and ignores trailing bytes; disc extraction
+  disambiguates sanitized name collisions and treats reserved base names before the
+  first dot; BIOS file sanitization applies the same cross-platform rules plus reserved
+  COM/LPT0-9 names and length trimming; BIOS discovery deduplicates trailing separators;
+  NVRAM backup names use invariant timestamps; memory patches reject out-of-range RAM
+  spans; game patch documents force their stored ID to the file ID and per-game
+  enable/remove operations no longer mutate `global.json`; library release-year sorting
+  is newest-first with missing years last; `gamedb merge` counts only valid, deduplicated
+  inserts/overwrites; diagnostics scrub additional path/credential settings, reject
+  non-finite benchmark values, limit case-insensitive searches to text, and validate PNG
+  buffer bounds.
+- **Achievements, cheats, input, audio, presentation, and platform.** RetroAchievements
+  queues validate timestamps and identities, float/recall comparisons match upstream
+  semantics (including NaN and negative conversions), escaped rich-presence text,
+  cancellation/auth handling, cloned settings, stale-load guarding, queued-versus-
+  rejected award reporting, and dirty-state raises were corrected; duplicate cheat names
+  are disambiguated and `RamSearch` overflow/empty-scan handling is safe; OpenAL queues
+  the full sync silence prefix; DirectInput trigger normalization and axis GUID mapping
+  are fixed; manual overscan is clamped and high-resolution crops validate actual scaled
+  geometry; state loads reset input/interpolation/crop state and save-slot errors are
+  reported; Unix instance locks unlink while still held; IPC Unix bind failures map to
+  `IpcEndpointUnavailableException` and fall back to a dedicated owner-only temp
+  directory instead of the shared temp root; localization normalizes locale codes once;
+  Vulkan FSR updates the reported viewport.
+- **Packaging, workflows, and tools.** `release.yml` validates that the tag matches
+  `Directory.Build.props` and passes the resolved version to all release jobs; Linux
+  packages verify the bundle `PACKAGE.txt` version and use quoted RPM paths; macOS
+  packaging adds `--installer-sign-identity`/`MACOS_INSTALLER_SIGN_IDENTITY`, signs the
+  `.pkg` with `pkgbuild --sign`, and requires an installer identity for notarization;
+  bundle manifests and tarballs use deterministic commit/`SOURCE_DATE_EPOCH` timestamps;
+  macOS `Info.plist` declares MDS/MDX/CCD associations; the docs workflow checks
+  beyond-title evidence/baselines, the compatibility sweep includes unique-sweep data,
+  the differential harness clears stale artifacts before running, and the M2 performance
+  plan is in the docs navigation. Generated missing NuGet lock files for
+  `FiveDo.Achievements` and `FiveDo.M2.Benchmarks`.
+
+Validation: **4,248/4,248 tests** in both Debug and Release (includes 276 M2 tests),
+Debug/Release builds 0 warnings/0 errors, `dotnet restore 5DO.sln --locked-mode` with
+clean lock files, `dotnet format --verify-no-changes`, `jb inspectcode --severity=WARNING`
+(0 results), compatibility-site/beyond-title data checks, and `mkdocs build --strict`.
+
 ## [1.28.3] - 2026-12-27
 
 ### Fixed

@@ -56,6 +56,11 @@ jobs:
       - name: Check compatibility browser data
         run: python tools/generate-compat-site.py --check
 
+      - name: Check beyond-title evidence and baseline
+        run: |
+          python tools/beyond-title-report.py --check
+          python tools/beyond-title-baseline.py --check --require-count 378
+
       - name: Build site
         run: mkdocs build --strict
 

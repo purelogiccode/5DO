@@ -74,12 +74,6 @@ public partial class RamSearchWindow : Window
 
     private void OnNextScan(object? sender, RoutedEventArgs e)
     {
-        if (_search.Results.Count == 0)
-        {
-            StatusText.Text = "Run a first scan before filtering.";
-            return;
-        }
-
         var comparison = CompareCombo.SelectedItem is RamSearchComparison selected
             ? selected
             : RamSearchComparison.Equal;

@@ -329,6 +329,7 @@ public partial class MainWindow
                 if (result.Loaded)
                 {
                     _capture.InputRecorder?.ResetTimeline(machine.FramesExecuted);
+                    _input.Reset();
                     if (progress is null || _achievements?.ImportProgress(progress) != true)
                     {
                         _achievements?.ResetRuntime();
@@ -365,6 +366,7 @@ public partial class MainWindow
         }
 
         _saveState.MarkAutoSaveLoaded(machine.FramesExecuted, DateTimeOffset.UtcNow);
+        ResetFrameInterpolation();
         RefreshOverscanSettings();
         _presentation.Frames.ResetAutoCrop();
         _presentation.Frames.InvalidateGeometry();
@@ -436,6 +438,7 @@ public partial class MainWindow
         }
 
         _saveState.MarkAutoSaveLoaded(machine.FramesExecuted, DateTimeOffset.UtcNow);
+        ResetFrameInterpolation();
         RefreshOverscanSettings();
         _presentation.Frames.ResetAutoCrop();
         _presentation.Frames.InvalidateGeometry();

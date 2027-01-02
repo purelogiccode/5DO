@@ -145,29 +145,50 @@ public sealed class InstanceLock : IDisposable
         _disposed = true;
         FileStream? stream = _stream;
         _stream = null;
+        if (!OperatingSystem.IsWindows() && stream is not null)
+        {
+            try
+            {
+                // Unlink the path while the exclusive lock is still held. Deleting after
+                // closing lets another process acquire a new file that this process then
+                // unlinks, allowing two live instances to share the directory.
+                File.Delete(Path);
+            }
+            catch (IOException)
+            {
+                // A stale file is harmless; opening it exclusively still detects a live owner.
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // A read-only data folder leaves a harmless stale lock file.
+            }
+        }
+
         if (stream is not null)
         {
             stream.Dispose();
         }
 
-        try
+        if (OperatingSystem.IsWindows())
         {
-            // Delete only when the file still contains this process's owner record.
-            // Another instance may have acquired the lock between close and delete.
-            if (File.Exists(Path)
-                && string.Equals(ReadOwner(Path), Owner, StringComparison.Ordinal))
+            try
             {
-                File.Delete(Path);
+                // Windows releases a delete only after the stream closes; delete only
+                // when the file still contains this process's owner record.
+                if (File.Exists(Path)
+                    && string.Equals(ReadOwner(Path), Owner, StringComparison.Ordinal))
+                {
+                    File.Delete(Path);
+                }
             }
-        }
-        catch (IOException)
-        {
-            // The operating system releases the lock when the process exits; a stale
-            // file is harmless because opening it exclusively still detects a live owner.
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // A read-only data folder leaves a harmless stale lock file.
+            catch (IOException)
+            {
+                // A stale file is harmless; opening it exclusively still detects a live owner.
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // A read-only data folder leaves a harmless stale lock file.
+            }
         }
     }
 

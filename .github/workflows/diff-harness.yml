@@ -62,6 +62,14 @@ jobs:
         if: steps.preflight.outputs.skip != 'true'
         run: tools/FiveDo.DiffHarness/bin/Release/net11.0/FiveDo.DiffHarness.exe validate benchmarks/diff/showcase.json --strict
 
+      - name: Clean stale differential artifacts
+        if: steps.preflight.outputs.skip != 'true'
+        shell: pwsh
+        run: |
+          if (Test-Path -LiteralPath 'artifacts/diff/nightly') {
+            Remove-Item -LiteralPath 'artifacts/diff/nightly' -Recurse -Force
+          }
+
       - name: Run differential
         if: steps.preflight.outputs.skip != 'true'
         # A known divergence (for example Road Rash at 3,000 frames) is recorded in

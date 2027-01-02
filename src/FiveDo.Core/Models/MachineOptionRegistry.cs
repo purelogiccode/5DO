@@ -285,6 +285,13 @@ public static class MachineOptionRegistry
         ValidateEnum("cdSpeed", tuning.CdSpeed);
         ValidateEnum("memory", tuning.MemoryConfiguration);
         ValidateEnum("cpuBackend", tuning.CpuBackend);
+        if (!IsValidFixMode(tuning.FixMode))
+        {
+            throw Invalid(
+                "fixMode",
+                $"0x{(uint)tuning.FixMode:x8}",
+                "The fix mode contains unknown bits.");
+        }
     }
 
     /// <summary>Formats one option from a tuning record using the canonical text form.</summary>

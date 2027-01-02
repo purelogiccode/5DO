@@ -1101,14 +1101,15 @@ public sealed partial class CdromDevice : IXbusDevice, IStateSection
                 throw new InvalidStateException($"Invalid CD-DA sample offset {_audioSampleOffset}.");
             }
 
+            int audioLimit = AudioSectorLimit;
             if (_audioPlaying
                 && (_audioStartLba < 0
                     || _audioEndLba < _audioStartLba
-                    || _audioStartLba > _totalSectorCount
-                    || _audioEndLba > _totalSectorCount))
+                    || _audioStartLba > audioLimit
+                    || _audioEndLba > audioLimit))
             {
                 throw new InvalidStateException(
-                    $"Invalid CD-DA playback range {_audioStartLba}-{_audioEndLba} for {_totalSectorCount} sectors.");
+                    $"Invalid CD-DA playback range {_audioStartLba}-{_audioEndLba} for {audioLimit} sectors.");
             }
 
             _audioSectorLba = -1;

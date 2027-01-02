@@ -1,5 +1,27 @@
 # Project Status and Next Steps
 
+**2027-01-02, post-v1.28.3 full-codebase deep review (unreleased on `master`):**
+Reviewed the core, M2, host, storage, CLI, netplay, frontend, achievements,
+diagnostics, tools, and packaging/workflows, and fixed the verified defects without
+changing save-state formats, MAME-pinned frame hashes, or recorded compatibility
+baselines. Highlights: M2 CDE DMA validation/rollback, MPEG 16bpp bounds, TE
+text-mode/flat-W/16bpp-blend/alpha-before-clip and RAM-end wraps; CEL pointer latching,
+CD-DA state bounds, unknown-section policy, `FixMode` validation; rewind/PAL/
+presented-frame/run-ahead/MP4/IPC lifecycle fixes; netplay lobby cleanup, IPv4-only
+resolution, 3/4-player delay-profile distribution and byte accounting; storage/BIOS/
+disc/patch/gamedb/library/diagnostics fixes; RetroAchievements queue/comparison/
+cancellation fixes; crop/input/audio/instance-lock/IPC Unix socket hardening; release
+tag/version validation, macOS installer signing/notarization requirements, deterministic
+bundle timestamps, docs-workflow beyond-title checks, and missing lock files for
+`FiveDo.Achievements` and `FiveDo.M2.Benchmarks`. Validation: Debug and Release suites
+**4,248/4,248** each (includes **276 M2 tests**), Debug/Release builds 0 warnings/0 errors,
+`dotnet restore 5DO.sln --locked-mode` with clean lock files, `dotnet format
+5DO.sln --verify-no-changes`, `jb inspectcode 5DO.sln --severity=WARNING` (0 results),
+compatibility-site/beyond-title data checks, `mkdocs build --strict`, and CI on the
+review commit. Details: [`CHANGELOG.md`](https://github.com/purelogiccode/5DO/blob/master/CHANGELOG.md), [WhatsNew.md](WhatsNew.md),
+[Compatibility.md](Compatibility.md) §10.42, and
+[ImplementationPlan.md](ImplementationPlan.md) §4.9.
+
 **2027-01-02, 3DO M2 third post-Phase-5 optimization pass (commits `488dc39b` / `29f4870d`):**
 Per-triangle destination-writer dispatch into a generic `WalkEdgesCore<TWriter>` scanline
 loop, zero-length span skip, point PerspectiveZ blend 1/3 span kernels, depth-specialized

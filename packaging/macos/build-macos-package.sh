@@ -18,6 +18,7 @@ rid="osx-arm64"
 version=""
 output_dir=""
 sign_identity="${MACOS_SIGN_IDENTITY:-}"
+installer_sign_identity="${MACOS_INSTALLER_SIGN_IDENTITY:-}"
 notary_profile="${MACOS_NOTARY_PROFILE:-}"
 
 usage() {
@@ -31,6 +32,7 @@ while [[ $# -gt 0 ]]; do
         --version) version="${2:-}"; shift 2 ;;
         --output) output_dir="${2:-}"; shift 2 ;;
         --sign-identity) sign_identity="${2:-}"; shift 2 ;;
+        --installer-sign-identity) installer_sign_identity="${2:-}"; shift 2 ;;
         --notary-profile) notary_profile="${2:-}"; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
@@ -125,6 +127,14 @@ if [[ -n "$notary_profile" && -z "$sign_identity" ]]; then
     echo "--notary-profile requires --sign-identity (or MACOS_SIGN_IDENTITY)." >&2
     exit 1
 fi
+if [[ -n "$notary_profile" && -z "$installer_sign_identity" ]]; then
+    echo "--notary-profile requires --installer-sign-identity (or MACOS_INSTALLER_SIGN_IDENTITY) so the .pkg is signed before notarization." >&2
+    exit 1
+fi
+if [[ -n "$installer_sign_identity" && -z "$sign_identity" ]]; then
+    echo "--installer-sign-identity requires --sign-identity (or MACOS_SIGN_IDENTITY)." >&2
+    exit 1
+fi
 
 dmg_root="$work/dmg"
 mkdir -p "$dmg_root"
@@ -157,12 +167,16 @@ mkdir -p "$pkg_root"
 cp -a "$app" "$pkg_root/"
 pkg="$output_dir/5do-${version}-${rid}.pkg"
 rm -f "$pkg"
-pkgbuild \
-    --root "$pkg_root" \
-    --identifier com.purelogiccode.5do \
-    --version "$bundle_version" \
-    --install-location /Applications \
-    "$pkg" >/dev/null
+pkgbuild_args=(
+    --root "$pkg_root"
+    --identifier com.purelogiccode.5do
+    --version "$bundle_version"
+    --install-location /Applications
+)
+if [[ -n "$installer_sign_identity" ]]; then
+    pkgbuild_args+=(--sign "$installer_sign_identity")
+fi
+pkgbuild "${pkgbuild_args[@]}" "$pkg" >/dev/null
 
 if [[ -n "$notary_profile" ]]; then
     for artifact in "$dmg" "$pkg"; do

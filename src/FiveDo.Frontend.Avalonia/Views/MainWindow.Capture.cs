@@ -1277,6 +1277,7 @@ public partial class MainWindow
 
         if (movieStateError is null)
         {
+            ResetFrameInterpolation();
             RefreshOverscanSettings();
             _presentation.Frames.ResetAutoCrop();
             _presentation.Frames.InvalidateGeometry();

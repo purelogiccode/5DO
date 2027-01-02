@@ -75,11 +75,21 @@ public static class MemoryPatch
         ArgumentNullException.ThrowIfNull(machine);
         IReadOnlyList<MemoryPatchEntry> entries = Parse(specification);
         var written = 0;
+        int ramSize = machine.Memory.Ram.Size;
         foreach (MemoryPatchEntry entry in entries)
         {
+            ulong start = entry.Address;
+            ulong end = start + (ulong)entry.Bytes.Length;
+            if (start >= (ulong)ramSize || end > (ulong)ramSize)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(specification),
+                    $"Patch range 0x{entry.Address:X8}+{entry.Bytes.Length} is outside the {ramSize}-byte RAM allocation.");
+            }
+
             for (var i = 0; i < entry.Bytes.Length; i++)
             {
-                machine.Memory.Ram.Write8(unchecked(entry.Address + (uint)i), entry.Bytes[i]);
+                machine.Memory.Ram.Write8(checked(entry.Address + (uint)i), entry.Bytes[i]);
                 written++;
             }
         }

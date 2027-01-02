@@ -1,4 +1,6 @@
 // Ported from rcheevos (MIT) - src/rcheevos/condition.c.
+using System;
+
 namespace FiveDo.Achievements.Rcheevos;
 
 /// <summary>A single condition in a condition set.</summary>
@@ -292,6 +294,16 @@ internal sealed class RcCondition
                         if (parse.AddSourceParent.Type == RcOperandType.Const)
                         {
                             parse.AddSourceParent.Num = RcMemRefHelpers.GetModifiedValue(negate, null, null);
+                        }
+                        else if (parse.AddSourceParent.Type == RcOperandType.Float)
+                        {
+                            uint bits = RcMemRefHelpers.GetModifiedValue(negate, null, null);
+                            parse.AddSourceParent.Double = BitConverter.Int32BitsToSingle(unchecked((int)bits));
+                        }
+                        else
+                        {
+                            parse.AddSourceParent.Type = RcOperandType.Address;
+                            parse.AddSourceParent.MemRefAccessType = RcOperandType.Address;
                         }
                     }
 

@@ -745,6 +745,8 @@ public sealed class M2Vdu : IM2BusDevice, IM2Stateful
                 int end = v + lines;
                 if (end > _vtotal)
                 {
+                    // Matches MAME m2_vdu_device::screen_update, which uses the overflow
+                    // count here; changing it alters real-title frame hashes.
                     lines = end - _vtotal;
                 }
             }

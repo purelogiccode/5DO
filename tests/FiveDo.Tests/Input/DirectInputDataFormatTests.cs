@@ -84,6 +84,26 @@ public sealed class DirectInputDataFormatTests
     }
 
     [Fact]
+    public void Objects_ReferenceTheExpectedAxisSliderAndPovGuids()
+    {
+        using var format = DirectInputDataFormat.Create();
+        var slider = Guid.Parse("A36D02E4-C9F3-11CF-BFC7-444553540000");
+        var pov = Guid.Parse("A36D02F2-C9F3-11CF-BFC7-444553540000");
+
+        Assert.Equal(
+            Guid.Parse("A36D02E0-C9F3-11CF-BFC7-444553540000"),
+            Marshal.PtrToStructure<Guid>(format.ReadObject(0).Guid));
+        Assert.Equal(slider, Marshal.PtrToStructure<Guid>(format.ReadObject(6).Guid));
+        Assert.Equal(slider, Marshal.PtrToStructure<Guid>(format.ReadObject(7).Guid));
+        for (var index = 0; index < DirectInputDataFormat.PovCount; index++)
+        {
+            Assert.Equal(
+                pov,
+                Marshal.PtrToStructure<Guid>(format.ReadObject(DirectInputDataFormat.AxisCount + index).Guid));
+        }
+    }
+
+    [Fact]
     public void TryCreate_LoadsTheDirectInputBootstrapOnWindows()
     {
         if (!OperatingSystem.IsWindows())

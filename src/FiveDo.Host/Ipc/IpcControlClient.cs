@@ -100,6 +100,12 @@ public sealed class IpcControlClient : IAsyncDisposable
         {
             stream = await ConnectStreamAsync(endpoint, cancellationToken).ConfigureAwait(false);
         }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new IpcClientException(
+                $"Timed out connecting to {endpoint.DisplayPath}.",
+                exception);
+        }
         catch (Exception exception) when (exception is IOException
             or SocketException
             or TimeoutException
@@ -170,6 +176,7 @@ public sealed class IpcControlClient : IAsyncDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (_faulted)
             {
                 throw new IpcClientException(
@@ -179,6 +186,12 @@ public sealed class IpcControlClient : IAsyncDisposable
             byte[] payload = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
                 framed,
                 IpcJsonContext.Default.IpcRequest);
+            if (payload.Length > IpcProtocol.MaxRequestBytes)
+            {
+                throw new IpcClientException(
+                    $"The IPC request is {payload.Length} bytes; the protocol limit is {IpcProtocol.MaxRequestBytes} bytes.");
+            }
+
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             linked.CancelAfter(timeout ?? IpcProtocol.DefaultRequestTimeout);
             try
@@ -199,7 +212,12 @@ public sealed class IpcControlClient : IAsyncDisposable
 
                 return response;
             }
-            catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                Fault();
+                throw;
+            }
+            catch (OperationCanceledException exception)
             {
                 Fault();
                 throw new IpcClientException("5DO did not answer the IPC request in time.", exception);
@@ -235,7 +253,8 @@ public sealed class IpcControlClient : IAsyncDisposable
         }
 
         _disposed = true;
-        _gate.Dispose();
+        // Do not dispose the semaphore while a SendAsync may still be queued or
+        // releasing it; SemaphoreSlim allocates no unmanaged handle unless AvailableWaitHandle is used.
         await _stream.DisposeAsync().ConfigureAwait(false);
     }
 

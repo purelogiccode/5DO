@@ -28,6 +28,10 @@ public sealed class DiagnosticsBundleTests
                   "RetroAchievementsUsername": "player",
                   "RetroAchievementsToken": "super-secret-token",
                   "RetroAchievementsHost": "https://example.invalid",
+                  "RetroAchievementsWebApiKey": "web-secret-key",
+                  "PatchesDirectory": "relative\\\\patches",
+                  "DiscDatPath": "relative\\\\discs.dat",
+                  "OdeRoot": "relative\\\\ode",
                   "donationEmail": "donor@example.com",
                   "Volume": 0.75,
                   "Notes": "user {{Environment.UserName}}"
@@ -88,6 +92,12 @@ public sealed class DiagnosticsBundleTests
             Assert.DoesNotContain("RetroAchievementsToken", settings, StringComparison.Ordinal);
             Assert.DoesNotContain("super-secret-token", settings, StringComparison.Ordinal);
             Assert.DoesNotContain("RetroAchievementsHost", settings, StringComparison.Ordinal);
+            Assert.DoesNotContain("RetroAchievementsWebApiKey", settings, StringComparison.Ordinal);
+            Assert.DoesNotContain("web-secret-key", settings, StringComparison.Ordinal);
+            Assert.DoesNotContain("PatchesDirectory", settings, StringComparison.Ordinal);
+            Assert.DoesNotContain("DiscDatPath", settings, StringComparison.Ordinal);
+            Assert.DoesNotContain("OdeRoot", settings, StringComparison.Ordinal);
+            Assert.DoesNotContain("relative", settings, StringComparison.Ordinal);
             Assert.DoesNotContain("donationEmail", settings, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("donor@example.com", settings, StringComparison.Ordinal);
             Assert.DoesNotContain(root, settings, StringComparison.OrdinalIgnoreCase);
@@ -118,6 +128,28 @@ public sealed class DiagnosticsBundleTests
             var hardwareText = ReadText(archive, "hardware.json");
             Assert.Contains("\"frame\": 12", hardwareText, StringComparison.Ordinal);
             Assert.DoesNotContain(root, hardwareText, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Create_EvidenceDoesNotInflateScrubCount()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"fivedo-bundle-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var frame = Path.Combine(root, "frame.png");
+            File.WriteAllBytes(frame, [1, 2, 3, 4]);
+            DiagnosticsBundleResult plain = DiagnosticsBundle.Create(Path.Combine(root, "plain.zip"));
+            DiagnosticsBundleResult withEvidence = DiagnosticsBundle.Create(
+                Path.Combine(root, "evidence.zip"),
+                new DiagnosticsBundleOptions { FramePath = frame });
+
+            Assert.Equal(plain.ScrubHits, withEvidence.ScrubHits);
         }
         finally
         {

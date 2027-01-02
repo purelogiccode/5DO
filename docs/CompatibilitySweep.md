@@ -55,6 +55,7 @@ python tools/corpus-inventory.py --jobs 8 --out artifacts/corpus/inventory.json
 python tools/generate-compat-comparison.py `
   --inventory artifacts/corpus/inventory.json `
   --sweep artifacts/compat-full/summary-merged.csv `
+  --sweep artifacts/compat-unique/summary.csv `
   --reference docs/GameCompatibilityList.md
 ```
 

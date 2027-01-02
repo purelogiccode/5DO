@@ -99,8 +99,13 @@ public sealed class BiosNvramInventoryTests
         Assert.DoesNotContain(invalid, sanitized);
 
         Assert.Equal("_CON.bin", BiosInventory.SanitizeFileName("CON.bin"));
+        Assert.Equal("_CON.foo.bin", BiosInventory.SanitizeFileName("CON.foo.bin"));
+        Assert.Equal("a_b", BiosInventory.SanitizeFileName("a:b"));
+        Assert.Equal("name", BiosInventory.SanitizeFileName("name . "));
         Assert.Equal("bios", BiosInventory.SanitizeFileName("..."));
     }
+
+
 
     [Fact]
     public void SuggestFileName_DoesNotReturnADirectory()

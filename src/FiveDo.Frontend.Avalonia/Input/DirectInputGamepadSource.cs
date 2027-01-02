@@ -194,6 +194,17 @@ internal static class DirectInputStateTranslator
         return Math.Clamp(value / 10000f, -1f, 1f);
     }
 
+    /// <summary>Normalizes a trigger axis from its rest position toward its travel limit.</summary>
+    /// <param name="value">Raw axis value.</param>
+    /// <param name="rest">Calibrated rest value.</param>
+    /// <param name="limit">Full-travel value.</param>
+    /// <returns>The normalized trigger value in the range 0-1.</returns>
+    internal static float NormalizeTrigger(int value, int rest, int limit)
+    {
+        int span = limit - rest;
+        return span == 0 ? 0f : Math.Clamp((value - rest) / (float)span, 0f, 1f);
+    }
+
     /// <summary>Maps a POV hat angle to the four D-pad directions.</summary>
     /// <param name="value">POV value in hundredths of a degree, or <c>0xFFFFFFFF</c>.</param>
     /// <param name="buttons">Buttons to update.</param>
@@ -306,7 +317,8 @@ internal sealed class DirectInputDataFormat : IDisposable
         var slot = 0;
         for (var axis = 0; axis < AxisCount; axis++)
         {
-            format.WriteObject(slot++, axis, (uint)(axis * sizeof(int)), AxisType, AspectPosition);
+            int guidIndex = axis >= 6 ? 6 : axis;
+            format.WriteObject(slot++, guidIndex, (uint)(axis * sizeof(int)), AxisType, AspectPosition);
         }
 
         for (var pov = 0; pov < PovCount; pov++)
@@ -1256,11 +1268,11 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             int z = axes[2];
             if (_zRest < -2000)
             {
-                left = Normalize(z, _zRest, 10000);
+                left = DirectInputStateTranslator.NormalizeTrigger(z, _zRest, 10000);
             }
             else if (_zRest > 2000)
             {
-                left = Normalize(z, _zRest, -10000);
+                left = DirectInputStateTranslator.NormalizeTrigger(z, _zRest, -10000);
             }
             else
             {
@@ -1278,11 +1290,11 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             int rz = axes[5];
             if (_rzRest < -2000)
             {
-                right = Math.Max(right, Normalize(rz, _rzRest, 10000));
+                right = Math.Max(right, DirectInputStateTranslator.NormalizeTrigger(rz, _rzRest, 10000));
             }
             else if (_rzRest > 2000)
             {
-                right = Math.Max(right, Normalize(rz, _rzRest, -10000));
+                right = Math.Max(right, DirectInputStateTranslator.NormalizeTrigger(rz, _rzRest, -10000));
             }
             else if (rz != _rzRest)
             {
@@ -1305,11 +1317,6 @@ internal sealed class DirectInputGamepadSource : IRawGamepadSource
             }
         }
 
-        private static float Normalize(int value, int rest, int limit)
-        {
-            int span = Math.Abs(limit - rest);
-            return span == 0 ? 0f : Math.Clamp((value - rest) / (float)span, 0f, 1f);
-        }
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

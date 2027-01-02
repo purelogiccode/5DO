@@ -90,6 +90,7 @@ public sealed class RamSearch
     public const int MaxResults = 100_000;
 
     private List<RamSearchResult> _results = [];
+    private bool _hasScanned;
 
     /// <summary>Initializes a search.</summary>
     /// <param name="size">Value width.</param>
@@ -144,17 +145,19 @@ public sealed class RamSearch
     {
         var results = new List<RamSearchResult>();
         Truncated = false;
-        int step = Alignment;
+        _hasScanned = true;
+        long step = Alignment;
         int width = (int)Size;
-        for (var address = 0; address + width <= ram.Length; address += step)
+        for (long address = 0; address + width <= ram.Length; address += step)
         {
-            uint current = Read(ram, address, Size);
+            int offset = (int)address;
+            uint current = Read(ram, offset, Size);
             if (current != value)
             {
                 continue;
             }
 
-            results.Add(new RamSearchResult((uint)address, current));
+            results.Add(new RamSearchResult((uint)offset, current));
             if (results.Count >= MaxResults)
             {
                 Truncated = true;
@@ -182,7 +185,7 @@ public sealed class RamSearch
             throw new ArgumentOutOfRangeException(nameof(comparison), comparison, "Unknown comparison.");
         }
 
-        if (_results.Count == 0)
+        if (!_hasScanned)
         {
             throw new InvalidOperationException("Run a first scan before filtering the results.");
         }
@@ -198,7 +201,7 @@ public sealed class RamSearch
             }
 
             int address = (int)previous.Address;
-            if (address + width > ram.Length)
+            if ((long)address + width > ram.Length)
             {
                 continue;
             }
@@ -225,6 +228,7 @@ public sealed class RamSearch
     public void Clear()
     {
         _results = [];
+        _hasScanned = false;
         Truncated = false;
     }
 
@@ -236,7 +240,7 @@ public sealed class RamSearch
     public static uint Read(ReadOnlySpan<byte> ram, int address, RamSearchSize size)
     {
         int width = (int)size;
-        if (address < 0 || address + width > ram.Length)
+        if (address < 0 || (long)address + width > ram.Length)
         {
             return 0;
         }
@@ -287,6 +291,7 @@ public sealed class RamSearch
         var search = new RamSearch(document.Size, document.Alignment)
         {
             _results = document.Results?.ToList() ?? [],
+            _hasScanned = true,
             Truncated = document.Truncated,
         };
         return search;

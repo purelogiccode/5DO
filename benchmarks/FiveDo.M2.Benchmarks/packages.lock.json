@@ -1,0 +1,342 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net11.0": {
+      "Microsoft.DotNet.PlatformAbstractions": {
+        "type": "Transitive",
+        "resolved": "3.1.6",
+        "contentHash": "jek4XYaQ/PGUwDKKhwR8K47Uh1189PFzMeLqO83mXrXQVIpARZCcfuDedH50YDTepBkfijCZN5U/vZi++erxtg=="
+      },
+      "Microsoft.Extensions.DependencyModel": {
+        "type": "Transitive",
+        "resolved": "9.0.9",
+        "contentHash": "fNGvKct2De8ghm0Bpfq0iWthtzIWabgOTi+gJhNOPhNJIowXNEUE2eZNW/zNCzrHVA3PXg2yZ+3cWZndC2IqYA=="
+      },
+      "SharpGen.Runtime": {
+        "type": "Transitive",
+        "resolved": "2.4.2-beta",
+        "contentHash": "niTtWAUov1F7wZGAlVeEvW+Tnqvg5yTmhI7rxmYu2Utoyu2TbC9tWWpUpMs0PQg5lu5svoYpCAztNjxCqMFP/w=="
+      },
+      "SharpGen.Runtime.COM": {
+        "type": "Transitive",
+        "resolved": "2.4.2-beta",
+        "contentHash": "9lxDFMiepqo3lJQzMSjECCIONeCc2f3Drokgj6HtrTLZcJSftNgcLbD6/iXYj2iphkwgrZb1oLsDOZxoFZkawQ==",
+        "dependencies": {
+          "SharpGen.Runtime": "2.4.2-beta"
+        }
+      },
+      "Silk.NET.Core": {
+        "type": "Transitive",
+        "resolved": "2.23.0",
+        "contentHash": "D7AT/nnwlB+4RZ84XY8QNGBZMJI5z9l4CSSETIJ1wCfRJzRt/341y3MRZ4HbnFz4r/IGaWOEZr86iE+0/65yyQ==",
+        "dependencies": {
+          "Microsoft.DotNet.PlatformAbstractions": "3.1.6",
+          "Microsoft.Extensions.DependencyModel": "9.0.9"
+        }
+      },
+      "System.IO.Hashing": {
+        "type": "Transitive",
+        "resolved": "11.0.1",
+        "contentHash": "ES2UAKbqf2VlwjGDGDj3kosrDEJ9BtEQ45MBmNKZ72wXgGsyyuv+FDORkunOYfWgf14PVbSFzLwaOeBgyXZwTg=="
+      },
+      "Vortice.DirectX": {
+        "type": "Transitive",
+        "resolved": "3.9.0",
+        "contentHash": "SPJGnYtCowOBZ1fapulKOkon6Q6mMfut52H86rSPiqCgao9m4rL5RLrvhzh0vlcXtJHaAT78KDB615zZNkFPpQ==",
+        "dependencies": {
+          "SharpGen.Runtime": "2.4.2-beta",
+          "SharpGen.Runtime.COM": "2.4.2-beta",
+          "Vortice.Mathematics": "2.1.0"
+        }
+      },
+      "Vortice.Mathematics": {
+        "type": "Transitive",
+        "resolved": "2.1.0",
+        "contentHash": "KK+SjNSuKdP+zbavekubi+vaeb1Jo4k87ZF6CMkVWjr6RjJwc8peVtmgzXXDIMy4ZC3ZISyk3llY3q65ISOkBQ=="
+      },
+      "cdisharp": {
+        "type": "Project"
+      },
+      "fivedo.achievements": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.28.3, )",
+          "FiveDo.Storage": "[1.28.3, )"
+        }
+      },
+      "fivedo.audio": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.28.3, )",
+          "Silk.NET.OpenAL": "[2.23.0, )",
+          "Silk.NET.OpenAL.Soft.Native": "[1.23.1, )"
+        }
+      },
+      "fivedo.cdrom": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.28.3, )"
+        }
+      },
+      "fivedo.cheats": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Input": "[1.28.3, )",
+          "FiveDo.Machine": "[1.28.3, )",
+          "FiveDo.Platform": "[1.28.3, )"
+        }
+      },
+      "fivedo.clio": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.28.3, )"
+        }
+      },
+      "fivedo.core": {
+        "type": "Project"
+      },
+      "fivedo.cpu": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.28.3, )"
+        }
+      },
+      "fivedo.diagnostics": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.28.3, )",
+          "FiveDo.Cpu": "[1.28.3, )",
+          "FiveDo.Platform": "[1.28.3, )",
+          "Serilog": "[4.4.2, )",
+          "Serilog.Sinks.Console": "[6.1.2, )",
+          "Serilog.Sinks.File": "[8.0.0, )"
+        }
+      },
+      "fivedo.dsp": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.28.3, )"
+        }
+      },
+      "fivedo.host": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Achievements": "[1.28.3, )",
+          "FiveDo.Audio": "[1.28.3, )",
+          "FiveDo.Cheats": "[1.28.3, )",
+          "FiveDo.Core": "[1.28.3, )",
+          "FiveDo.Diagnostics": "[1.28.3, )",
+          "FiveDo.Input": "[1.28.3, )",
+          "FiveDo.Lobby.Protocol": "[1.28.3, )",
+          "FiveDo.M2": "[1.28.3, )",
+          "FiveDo.Machine": "[1.28.3, )",
+          "FiveDo.Platform": "[1.28.3, )",
+          "FiveDo.Storage": "[1.28.3, )",
+          "FiveDo.Video": "[1.28.3, )",
+          "FiveDo.Video.Direct3D": "[1.28.3, )"
+        }
+      },
+      "fivedo.input": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.28.3, )",
+          "FiveDo.Platform": "[1.28.3, )"
+        }
+      },
+      "fivedo.lobby.protocol": {
+        "type": "Project"
+      },
+      "fivedo.m2": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.28.3, )"
+        }
+      },
+      "fivedo.machine": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Cdrom": "[1.28.3, )",
+          "FiveDo.Clio": "[1.28.3, )",
+          "FiveDo.Core": "[1.28.3, )",
+          "FiveDo.Cpu": "[1.28.3, )",
+          "FiveDo.Diagnostics": "[1.28.3, )",
+          "FiveDo.Dsp": "[1.28.3, )",
+          "FiveDo.Madam": "[1.28.3, )",
+          "FiveDo.Memory": "[1.28.3, )",
+          "FiveDo.Sport": "[1.28.3, )",
+          "FiveDo.Video": "[1.28.3, )",
+          "FiveDo.Xbus": "[1.28.3, )"
+        }
+      },
+      "fivedo.madam": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.28.3, )"
+        }
+      },
+      "fivedo.memory": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.28.3, )"
+        }
+      },
+      "fivedo.platform": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.28.3, )"
+        }
+      },
+      "fivedo.sport": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.28.3, )"
+        }
+      },
+      "fivedo.storage": {
+        "type": "Project",
+        "dependencies": {
+          "CCDSharp": "[1.0.5, )",
+          "CDISharp": "[1.28.3, )",
+          "CHDSharp": "[1.7.10, )",
+          "FiveDo.Core": "[1.28.3, )",
+          "FiveDo.Platform": "[1.28.3, )",
+          "MDSSharp": "[1.3.3, )",
+          "NRGSharp": "[1.28.3, )",
+          "SharpCompress": "[1.0.0, )"
+        }
+      },
+      "fivedo.video": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.28.3, )"
+        }
+      },
+      "fivedo.video.direct3d": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.28.3, )",
+          "FiveDo.Video": "[1.28.3, )",
+          "Vortice.D3DCompiler": "[3.9.0, )",
+          "Vortice.DXGI": "[3.9.0, )",
+          "Vortice.Direct3D11": "[3.9.0, )",
+          "Vortice.MediaFoundation": "[3.9.0, )"
+        }
+      },
+      "fivedo.xbus": {
+        "type": "Project",
+        "dependencies": {
+          "FiveDo.Core": "[1.28.3, )"
+        }
+      },
+      "nrgsharp": {
+        "type": "Project"
+      },
+      "CCDSharp": {
+        "type": "CentralTransitive",
+        "requested": "[1.0.5, )",
+        "resolved": "1.0.5",
+        "contentHash": "szE/vsxXsZCTmbqOFoIq9sXFoZXNAUUghiT0SBEgsf3ZpsDIOVlMWAIuKVutY346GxbzFtKqVQMtbv15qVVCTg=="
+      },
+      "CHDSharp": {
+        "type": "CentralTransitive",
+        "requested": "[1.7.10, )",
+        "resolved": "1.7.10",
+        "contentHash": "AdfMTGVocn1I7zpfOMKHwsMkSoTVEI2bt4skW/atiQhsGSeNaqdTzIFp2wHXiffEkqv6XAPnRjljaGaidme9eQ==",
+        "dependencies": {
+          "System.IO.Hashing": "11.0.1"
+        }
+      },
+      "MDSSharp": {
+        "type": "CentralTransitive",
+        "requested": "[1.3.3, )",
+        "resolved": "1.3.3",
+        "contentHash": "ThdHXSG1TugpyXhL3pzQTdnAG6BrZr/otjUy6xAgQegO43pV1d3QPe7T2HQ6K4rVOdHAMcGusMJHayS9lx+G6g=="
+      },
+      "Serilog": {
+        "type": "CentralTransitive",
+        "requested": "[4.4.2, )",
+        "resolved": "4.4.2",
+        "contentHash": "EHiwlKBDv4JwehMjA9PAFyWVLAuWaxQIwj22mDsBuNC4CQlSWNld7G4b/zI945Im/sgcW+IcBzljCGg8D9kkng=="
+      },
+      "Serilog.Sinks.Console": {
+        "type": "CentralTransitive",
+        "requested": "[6.1.2, )",
+        "resolved": "6.1.2",
+        "contentHash": "+TfoBGhzjA8nfC2zvhOC44RuHPHjqNzSQcmlamH0G12T5gu0uRjg3xqwbD4BbYwMkXisK89IVowBnj4R++klwQ==",
+        "dependencies": {
+          "Serilog": "4.4.2"
+        }
+      },
+      "Serilog.Sinks.File": {
+        "type": "CentralTransitive",
+        "requested": "[8.0.0, )",
+        "resolved": "8.0.0",
+        "contentHash": "qqLAP6BHLoOLsrwC/zsAFu/D60EyCUNyeYKtXkfF1nP6wVcJIlWRrE8hSZhpjeRrHgpL53lB+BSd1iKgITJ6AA==",
+        "dependencies": {
+          "Serilog": "4.4.2"
+        }
+      },
+      "SharpCompress": {
+        "type": "CentralTransitive",
+        "requested": "[1.0.0, )",
+        "resolved": "1.0.0",
+        "contentHash": "bdBq9V2epw7KBX3TeA+lxnKU8dD61tsqVuyuo5cAXj4d+9+fcIQObTr0705oTWnPDRhjRx3TpgOFbYYAMObpaw=="
+      },
+      "Silk.NET.OpenAL": {
+        "type": "CentralTransitive",
+        "requested": "[2.23.0, )",
+        "resolved": "2.23.0",
+        "contentHash": "O8EaDRWGOcKniZ2VxKD/xOmugzUJz747KpqGRw3cezDsz8nD66OZW217o1rT06cG76f8eYigy/yY6eRdhRqHHQ==",
+        "dependencies": {
+          "Silk.NET.Core": "2.23.0"
+        }
+      },
+      "Silk.NET.OpenAL.Soft.Native": {
+        "type": "CentralTransitive",
+        "requested": "[1.23.1, )",
+        "resolved": "1.23.1",
+        "contentHash": "gZIbksInoiXbJZmepYnTs5O6Edg5O5k86c1+Uus0zSaVnQx5WRbInGz2VTlvudbs0qAqXs/asL1YvJzco/nfAQ=="
+      },
+      "Vortice.D3DCompiler": {
+        "type": "CentralTransitive",
+        "requested": "[3.9.0, )",
+        "resolved": "3.9.0",
+        "contentHash": "HjfDqs3a9nBg4ym9o9Cv13cAsOtH+7zOA75sLBsio5vQ4oHLC0unGnLUpFcxvdOLb3+WdzlLYiB3/mYxXWVGLQ==",
+        "dependencies": {
+          "SharpGen.Runtime": "2.4.2-beta",
+          "Vortice.DirectX": "3.9.0"
+        }
+      },
+      "Vortice.Direct3D11": {
+        "type": "CentralTransitive",
+        "requested": "[3.9.0, )",
+        "resolved": "3.9.0",
+        "contentHash": "Xfr+UuSR5YlB0qEwed/mnUgBpva9UFYxwCUCs2jZCuyJ2G+pBJ+TLMju+QeatC2E+BzjxxFg/NXyIl9od4k5Aw==",
+        "dependencies": {
+          "SharpGen.Runtime": "2.4.2-beta",
+          "Vortice.DXGI": "3.9.0"
+        }
+      },
+      "Vortice.DXGI": {
+        "type": "CentralTransitive",
+        "requested": "[3.9.0, )",
+        "resolved": "3.9.0",
+        "contentHash": "pbXmU1W/ta7SuKmLnGjrFCbhUSqLSZEFwpCblCWdb82b8OqVi38ndUYeyyOYT4ULdpoYx00gaxMmpo6zE0CLTA==",
+        "dependencies": {
+          "SharpGen.Runtime": "2.4.2-beta",
+          "Vortice.DirectX": "3.9.0"
+        }
+      },
+      "Vortice.MediaFoundation": {
+        "type": "CentralTransitive",
+        "requested": "[3.9.0, )",
+        "resolved": "3.9.0",
+        "contentHash": "Xyu/O7hJ5OEV1sGESH1sKpZhzhOly3LL8vdGbItoIl8gwaY5r9POrfe0m6KKwUKW24g6cJsLKy5NT1clzodJlA==",
+        "dependencies": {
+          "SharpGen.Runtime": "2.4.2-beta",
+          "Vortice.DirectX": "3.9.0"
+        }
+      }
+    }
+  }
+}

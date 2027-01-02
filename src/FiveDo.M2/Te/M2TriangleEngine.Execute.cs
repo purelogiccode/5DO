@@ -595,7 +595,7 @@ public sealed partial class M2TriangleEngine
         bool omitRight = true;
         bool scanLr = es[EsR2L] == 0;
         bool shadeOn = (gc[GcMasterMode] & MasterModeDshade) == 0;
-        bool textOn = (esCntl & MasterModeDtext) == 0;
+        bool textOn = (gc[GcMasterMode] & MasterModeDtext) == 0;
         bool perspectiveOn = (esCntl & EsCntlPerspectiveOff) == 0;
         uint esXystep0 = es[EsXystep0];
         uint esXystep1 = es[EsXystep1];
@@ -1228,7 +1228,7 @@ public sealed partial class M2TriangleEngine
         bool skipTexClamp = RangeWithin(unchecked((int)uw), unchecked((int)stepUw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)vw), unchecked((int)stepVw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)w), unchecked((int)stepW), count, 0x007F_FFFF);
-        bool flatW = stepW == 0;
+        bool flatW = stepW == 0 && w <= 0x007F_FFFFu;
         uint flatWinv = 0;
         uint flatWshift = 0;
         uint flatW16 = 0;
@@ -1329,7 +1329,7 @@ public sealed partial class M2TriangleEngine
         bool skipTexClamp = RangeWithin(unchecked((int)uw), unchecked((int)stepUw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)vw), unchecked((int)stepVw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)w), unchecked((int)stepW), count, 0x007F_FFFF);
-        bool flatW = stepW == 0;
+        bool flatW = stepW == 0 && w <= 0x007F_FFFFu;
         uint flatWinv = 0;
         uint flatWshift = 0;
         uint flatW16 = 0;
@@ -1430,7 +1430,7 @@ public sealed partial class M2TriangleEngine
         bool skipTexClamp = RangeWithin(unchecked((int)uw), unchecked((int)stepUw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)vw), unchecked((int)stepVw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)w), unchecked((int)stepW), count, 0x007F_FFFF);
-        bool flatW = stepW == 0;
+        bool flatW = stepW == 0 && w <= 0x007F_FFFFu;
         uint flatWinv = 0;
         uint flatWshift = 0;
         uint flatW16 = 0;
@@ -2747,7 +2747,7 @@ public sealed partial class M2TriangleEngine
         bool skipTexClamp = RangeWithin(unchecked((int)uw), unchecked((int)stepUw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)vw), unchecked((int)stepVw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)w), unchecked((int)stepW), count, 0x007F_FFFF);
-        bool flatW = stepW == 0;
+        bool flatW = stepW == 0 && w <= 0x007F_FFFFu;
         uint flatWinv = 0;
         uint flatWshift = 0;
         if (flatW)
@@ -2977,7 +2977,7 @@ public sealed partial class M2TriangleEngine
         bool skipTexClamp = RangeWithin(unchecked((int)uw), unchecked((int)stepUw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)vw), unchecked((int)stepVw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)w), unchecked((int)stepW), count, 0x007F_FFFF);
-        bool flatW = stepW == 0;
+        bool flatW = stepW == 0 && w <= 0x007F_FFFFu;
         uint flatWinv = 0;
         uint flatWshift = 0;
         uint flatW16 = 0;
@@ -3200,7 +3200,7 @@ public sealed partial class M2TriangleEngine
         bool skipTexClamp = RangeWithin(unchecked((int)uw), unchecked((int)stepUw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)vw), unchecked((int)stepVw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)w), unchecked((int)stepW), count, 0x007F_FFFF);
-        bool flatW = stepW == 0;
+        bool flatW = stepW == 0 && w <= 0x007F_FFFFu;
         uint flatWinv = 0;
         uint flatWshift = 0;
         uint flatW16 = 0;
@@ -3396,7 +3396,7 @@ public sealed partial class M2TriangleEngine
         bool skipTexClamp = RangeWithin(unchecked((int)uw), unchecked((int)stepUw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)vw), unchecked((int)stepVw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)w), unchecked((int)stepW), count, 0x007F_FFFF);
-        bool flatW = stepW == 0;
+        bool flatW = stepW == 0 && w <= 0x007F_FFFFu;
         uint flatWinv = 0;
         uint flatWshift = 0;
         uint flatW16 = 0;

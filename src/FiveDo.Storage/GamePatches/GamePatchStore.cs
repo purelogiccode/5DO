@@ -189,10 +189,9 @@ public static class GamePatchStore
             }
 
             document.Version = GamePatchDocument.CurrentVersion;
-            if (string.IsNullOrWhiteSpace(document.GameId))
-            {
-                document.GameId = normalizedId;
-            }
+            // The document lives at the file named by the caller's ID. Force the stored ID
+            // to match so a malformed or copied document cannot redirect a later Save.
+            document.GameId = normalizedId;
 
             // JSON can deserialize null despite the non-nullable annotation.
             // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
@@ -848,12 +847,9 @@ public static class GamePatchStore
         }
         else
         {
-            GamePatchDocument perGame = Load(directory, normalized);
-            documents.Add((perGame, false));
-            if (!perGame.Patches.Any(entry => string.Equals(entry.Id, entryId, StringComparison.Ordinal)))
-            {
-                documents.Add((Load(directory, null), true));
-            }
+            // A per-game operation must never fall back to mutating the shared document;
+            // global entries require an explicit global request.
+            documents.Add((Load(directory, normalized), false));
         }
 
         foreach ((GamePatchDocument document, _) in documents)

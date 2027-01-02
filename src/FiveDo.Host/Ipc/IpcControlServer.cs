@@ -180,17 +180,21 @@ public sealed class IpcControlServer : IAsyncDisposable
             }
 
             long id = Interlocked.Increment(ref _nextConnectionId);
+            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             _connections[id] = connection;
-            Task handler = HandleConnectionAsync(id, connection, cancellationToken);
+            Task handler = HandleConnectionAsync(id, connection, start.Task, cancellationToken);
             _handlers[id] = handler;
+            start.SetResult();
         }
     }
 
     private async Task HandleConnectionAsync(
         long connectionId,
         IpcConnection connection,
+        Task start,
         CancellationToken cancellationToken)
     {
+        await start.ConfigureAwait(false);
         var reader = new IpcFrameReader(connection.Stream);
         var authenticated = false;
         var authenticationFailures = 0;

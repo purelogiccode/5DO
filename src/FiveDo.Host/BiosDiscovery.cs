@@ -213,11 +213,11 @@ public static class BiosDiscovery
             string full;
             try
             {
-                full = Path.GetFullPath(candidate.Path);
+                full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(candidate.Path));
             }
             catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
             {
-                logger.Debug("Skipping a duplicate BIOS location that is not a valid path.", exception);
+                logger.Debug("Skipping a BIOS location that is not a valid path.", exception);
                 continue;
             }
 

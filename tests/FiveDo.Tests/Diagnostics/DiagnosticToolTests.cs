@@ -24,6 +24,22 @@ public sealed class DiagnosticToolTests
     }
 
     [Fact]
+    public void PngDumper_RejectsTooShortInputSpan()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"fivedo-png-{Guid.NewGuid():N}.png");
+        try
+        {
+            Assert.Throws<ArgumentException>(
+                () => PngDumper.WriteBgra(new byte[4], 2, 2, path));
+            Assert.False(File.Exists(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void MemoryDumper_WritesRequestedRange()
     {
         var rig = new ArmTestRig();

@@ -75,6 +75,27 @@ public sealed class RetroAchievementsLibraryProgressTests
         Assert.Equal("Unknown hash", progress.Error);
     }
 
+    [Fact]
+    public async Task LoadFromHash_PropagatesCallerCancellation()
+    {
+        using var http = new HttpClient(new StubHandler());
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var settings = new RetroAchievementsSettings
+        {
+            Enabled = true,
+            Username = "player",
+            ApiToken = "token",
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => RetroAchievementsLibraryProgress.LoadFromHashAsync(
+                "hash",
+                settings,
+                http,
+                cancellationToken: cancellation.Token));
+    }
+
     private sealed class StubHandler : HttpMessageHandler
     {
         public string GameIdResponse { get; set; } = """{"Success":true,"GameID":77}""";

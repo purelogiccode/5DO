@@ -44,6 +44,13 @@ public static class PngDumper
         string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        int rowBytes = checked(width * 4);
+        long required = ((long)(height - 1) * stride) + rowBytes;
+        if (stride < rowBytes || pixels.Length < required)
+        {
+            throw new ArgumentException($"The pixel span needs {required} bytes.", nameof(pixels));
+        }
+
         var raw = new byte[((width * 3) + 1) * height];
         var destination = 0;
         for (var y = 0; y < height; y++)

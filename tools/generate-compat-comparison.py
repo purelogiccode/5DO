@@ -6,7 +6,8 @@ Inputs:
 * a disc inventory produced by ``tools/corpus-inventory.py`` (game ID + metadata);
 * the saved 4DO compatibility wiki MHTML;
 * the saved Phoenix (Arts-Union) compatibility MHTML;
-* the 5DO sweep CSV (``artifacts/compat-full/summary-merged.csv``);
+* the 5DO sweep CSVs (``artifacts/compat-full/summary-merged.csv`` and
+  ``artifacts/compat-unique/summary.csv``);
 * the manual 5DO grades in ``docs/GameCompatibilityList.md``.
 
 Outputs:
@@ -41,7 +42,10 @@ from email import policy
 from pathlib import Path
 
 DEFAULT_INVENTORY = "artifacts/corpus/inventory.json"
-DEFAULT_SWEEP = "artifacts/compat-full/summary-merged.csv"
+DEFAULT_SWEEPS = (
+    "artifacts/compat-full/summary-merged.csv",
+    "artifacts/compat-unique/summary.csv",
+)
 DEFAULT_REFERENCE = "docs/GameCompatibilityList.md"
 DEFAULT_GRADES = "docs/data/playability-grades.csv"
 DEFAULT_BEYOND = "docs/data/beyond-title-results.csv"
@@ -818,13 +822,33 @@ def main() -> int:
 
     import glob
 
-    fourdo_path = Path(args.fourdo) if args.fourdo else Path(sorted(glob.glob(DEFAULT_FOURDO))[0])
-    phoenix_path = Path(args.phoenix) if args.phoenix else Path(sorted(glob.glob(DEFAULT_PHOENIX))[0])
+    if args.fourdo:
+        fourdo_path = Path(args.fourdo)
+    else:
+        fourdo_matches = sorted(glob.glob(DEFAULT_FOURDO))
+        if not fourdo_matches:
+            print(f"missing 4DO compatibility list matching {DEFAULT_FOURDO}", file=sys.stderr)
+            return 1
+        fourdo_path = Path(fourdo_matches[0])
 
-    discs = load_inventory(Path(args.inventory))
+    if args.phoenix:
+        phoenix_path = Path(args.phoenix)
+    else:
+        phoenix_matches = sorted(glob.glob(DEFAULT_PHOENIX))
+        if not phoenix_matches:
+            print(f"missing Phoenix compatibility list matching {DEFAULT_PHOENIX}", file=sys.stderr)
+            return 1
+        phoenix_path = Path(phoenix_matches[0])
+
+    inventory_path = Path(args.inventory)
+    if not inventory_path.exists():
+        print(f"missing disc inventory: {inventory_path}", file=sys.stderr)
+        return 1
+
+    discs = load_inventory(inventory_path)
     titles = build_unique(discs)
     sweep: dict[str, dict[str, str]] = {}
-    for sweep_path in args.sweep or [DEFAULT_SWEEP]:
+    for sweep_path in args.sweep or DEFAULT_SWEEPS:
         sweep.update(read_sweep(Path(sweep_path)))
     manual = read_manual_grades(Path(args.reference))
     manual.update(read_grade_csv(Path(args.grades)))

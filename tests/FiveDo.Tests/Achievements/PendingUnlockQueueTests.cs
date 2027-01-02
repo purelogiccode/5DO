@@ -111,6 +111,53 @@ public sealed class PendingUnlockQueueTests
     }
 
     [Fact]
+    public void RejectsEntriesWithoutRequiredIdentity()
+    {
+        var queue = new PendingUnlockQueue(path: null);
+
+        Assert.False(queue.Add(Entry(hardcore: false) with { GameId = 0 }));
+        Assert.False(queue.Add(Entry(hardcore: false) with { GameHash = string.Empty }));
+        Assert.False(queue.Add(Entry(hardcore: false) with { Username = string.Empty }));
+        Assert.False(queue.Add(Entry(hardcore: false) with { UnlockedAtUtc = DateTimeOffset.UnixEpoch }));
+        Assert.Equal(0, queue.Count);
+    }
+
+    [Fact]
+    public void SkipsOnlyTheEntryWithAnOutOfRangeTimestamp()
+    {
+        string directory = CreateDirectory();
+        string path = Path.Combine(directory, "pending.json");
+        try
+        {
+            var valid = Entry(hardcore: false);
+            long unlockedAt = DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeSeconds();
+            string payload = $$"""
+                {"version":1,"entries":[
+                  {"achievementId":1,"gameId":1009,"gameHash":"hash","username":"player","hardcore":false,"unlockedAt":{{unlockedAt}},"title":"Valid","points":1},
+                  {"achievementId":2,"gameId":1009,"gameHash":"hash","username":"player","hardcore":false,"unlockedAt":99999999999999,"title":"Invalid","points":1}
+                ]}
+                """;
+            string checksum = Convert.ToHexStringLower(
+                System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
+            string wrapper = $$"""{"payload":"{{Convert.ToBase64String(Encoding.UTF8.GetBytes(payload))}}","sha256":"{{checksum}}"}""";
+            File.WriteAllText(path, wrapper);
+
+            var queue = new PendingUnlockQueue(path);
+
+            Assert.Equal(1, queue.Count);
+            Assert.True(File.Exists(path));
+            Assert.False(File.Exists(path + ".bad"));
+            PendingUnlock loaded = Assert.Single(queue.Snapshot());
+            Assert.Equal(1u, loaded.AchievementId);
+            Assert.NotEqual(valid.AchievementId, loaded.AchievementId);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void QuarantinesInvalidChecksum()
     {
         string directory = CreateDirectory();

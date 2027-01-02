@@ -296,6 +296,7 @@ public sealed class CheatSet
     {
         _entries.Clear();
         _programs.Clear();
+        var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (CheatEntry? source in entries)
         {
             // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
@@ -305,10 +306,16 @@ public sealed class CheatSet
             }
 
             CheatEntry entry = source.Clone();
-            if (string.IsNullOrWhiteSpace(entry.Name))
+            string baseName = string.IsNullOrWhiteSpace(entry.Name)
+                ? $"Cheat {_entries.Count + 1}"
+                : entry.Name;
+            string name = baseName;
+            for (int suffix = 2; !usedNames.Add(name); suffix++)
             {
-                entry.Name = $"Cheat {_entries.Count + 1}";
+                name = $"{baseName} ({suffix})";
             }
+
+            entry.Name = name;
 
             if (string.IsNullOrWhiteSpace(entry.Code))
             {

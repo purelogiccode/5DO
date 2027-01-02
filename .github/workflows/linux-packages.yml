@@ -5,7 +5,7 @@ name: Linux packages
 # x64/arm64, plus an unsigned checksum manifest. Everything is published as GitHub
 # release assets; 5DO does not host a package-manager repository, so users install
 # the downloaded file directly (apt install ./5do_....deb, or
-# flatpak install ./5do-x86_64.flatpak). Release integrity is validated with
+# flatpak install ./5do-<version>-linux-x86_64.flatpak). Release integrity is validated with
 # SHA256SUMS only; no GPG signatures or keyring are published.
 #
 # Each architecture is built on its own native runner. rpmbuild refuses to produce a
@@ -98,6 +98,9 @@ jobs:
         run: |
           set -euo pipefail
           version="${{ inputs.version }}"
+          if [ -z "$version" ] && [ -n "${{ inputs.tag }}" ]; then
+            version="${{ inputs.tag }}"
+          fi
           if [ -z "$version" ]; then
             version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -n1)"
           fi
@@ -131,6 +134,8 @@ jobs:
 
       - name: Extract the ${{ matrix.rid }} bundle
         shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
         run: |
           set -euo pipefail
           archive="$(find artifacts/downloads -maxdepth 1 -type f -name "5do-*-${{ matrix.rid }}.tar.gz" | head -n1)"
@@ -143,6 +148,13 @@ jobs:
           test -x "artifacts/bundle/${{ matrix.rid }}/FiveDo"
           test -x "artifacts/bundle/${{ matrix.rid }}/FiveDo.Cli"
           file "artifacts/bundle/${{ matrix.rid }}/FiveDo"
+          if [ -f "artifacts/bundle/${{ matrix.rid }}/PACKAGE.txt" ]; then
+            bundle_version="$(sed -n 's/^version:[[:space:]]*//p' "artifacts/bundle/${{ matrix.rid }}/PACKAGE.txt" | head -n1)"
+            if [ -n "$bundle_version" ] && [ "$bundle_version" != "$VERSION" ]; then
+              echo "Bundle version '$bundle_version' does not match package version '$VERSION'." >&2
+              exit 1
+            fi
+          fi
 
       - name: Build Debian and RPM packages
         shell: bash

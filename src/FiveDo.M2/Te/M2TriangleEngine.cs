@@ -846,7 +846,7 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
     {
         byte[] ram = GetRamData();
         uint offset = (address - M2Constants.MainRamBaseAddress) & _ramMask;
-        return (ushort)((ram[offset] << 8) | ram[offset + 1]);
+        return (ushort)((ram[offset] << 8) | ram[(offset + 1u) & _ramMask]);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -855,9 +855,9 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
         byte[] ram = GetRamData();
         uint offset = (address - M2Constants.MainRamBaseAddress) & _ramMask;
         return ((uint)ram[offset] << 24)
-            | ((uint)ram[offset + 1] << 16)
-            | ((uint)ram[offset + 2] << 8)
-            | ram[offset + 3];
+            | ((uint)ram[(offset + 1u) & _ramMask] << 16)
+            | ((uint)ram[(offset + 2u) & _ramMask] << 8)
+            | ram[(offset + 3u) & _ramMask];
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -866,7 +866,7 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
         byte[] ram = GetRamData();
         uint offset = (address - M2Constants.MainRamBaseAddress) & _ramMask;
         ram[offset] = (byte)(value >> 8);
-        ram[offset + 1] = (byte)value;
+        ram[(offset + 1u) & _ramMask] = (byte)value;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -875,9 +875,9 @@ public sealed partial class M2TriangleEngine : IM2BusDevice, IM2Stateful
         byte[] ram = GetRamData();
         uint offset = (address - M2Constants.MainRamBaseAddress) & _ramMask;
         ram[offset] = (byte)(value >> 24);
-        ram[offset + 1] = (byte)(value >> 16);
-        ram[offset + 2] = (byte)(value >> 8);
-        ram[offset + 3] = (byte)value;
+        ram[(offset + 1u) & _ramMask] = (byte)(value >> 16);
+        ram[(offset + 2u) & _ramMask] = (byte)(value >> 8);
+        ram[(offset + 3u) & _ramMask] = (byte)value;
     }
 
     private M2Memory GetRam()

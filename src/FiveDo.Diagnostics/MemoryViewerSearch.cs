@@ -105,7 +105,7 @@ public static class MemoryViewerSearch
             throw new FormatException("The search value is empty.");
         }
 
-        return FindPattern(data, region, info, vramBase, pattern, ignoreCase, limit);
+        return FindPattern(data, region, info, vramBase, pattern, ignoreCase && kind == MemorySearchKind.Text, limit);
     }
 
     /// <summary>Parses a decimal or <c>0x</c>-prefixed hexadecimal value.</summary>

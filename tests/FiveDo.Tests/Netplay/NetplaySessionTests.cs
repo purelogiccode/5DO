@@ -156,6 +156,26 @@ public sealed class NetplaySessionTests
     }
 
     [Fact]
+    public async Task Session_HighInputDelayStillIncludesTheCurrentFrame()
+    {
+        var hostTransport = new InMemoryNetplayTransport();
+        var joinTransport = new InMemoryNetplayTransport();
+        hostTransport.Peer = joinTransport;
+        joinTransport.Peer = hostTransport;
+        LockstepSession host = CreateSession(hostTransport, NetplayRole.Host, P1Script, inputDelay: 12);
+        LockstepSession join = CreateSession(joinTransport, NetplayRole.Join, P2Script, inputDelay: 12);
+
+        var hostTask = RunOnDedicatedThread(() => RunPeer(host, []));
+        var joinTask = RunOnDedicatedThread(() => RunPeer(join, []));
+        bool[] results = await Task.WhenAll(hostTask, joinTask).WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.True(results[0], host.FailureMessage);
+        Assert.True(results[1], join.FailureMessage);
+        Assert.Equal(NetplaySessionState.Completed, host.State);
+        Assert.Equal(NetplaySessionState.Completed, join.State);
+    }
+
+    [Fact]
     public async Task Session_RecoversFromEveryThirdPacketLoss()
     {
         var hostTransport = new InMemoryNetplayTransport();
@@ -380,14 +400,15 @@ public sealed class NetplaySessionTests
         InMemoryNetplayTransport transport,
         NetplayRole role,
         Func<long, ControllerState> script,
-        long firstFrame = 0)
+        long firstFrame = 0,
+        byte inputDelay = 2)
     {
         return new LockstepSession(
             transport,
             new NetplayOptions
             {
                 Role = role,
-                InputDelayFrames = 2,
+                InputDelayFrames = inputDelay,
                 SessionId = SessionId,
                 ContentHash = ContentHash,
                 FirstFrame = firstFrame,

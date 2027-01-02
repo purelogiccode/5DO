@@ -640,6 +640,27 @@ public sealed class SaveStateTests
     }
 
     [Fact]
+    public void LoadState_UnknownSectionVersionFollowsUnknownSectionPolicy()
+    {
+        FiveDoMachine machine = CreateMachine();
+        machine.RunFrames(2);
+        using var state = new MemoryStream();
+        machine.SaveState(state);
+        byte[] combined = StateTestHelper.AppendDeclaredSection(state.ToArray(), new UnknownVersionSection());
+
+        FiveDoMachine rejecting = CreateMachine();
+        rejecting.UnknownSectionPolicy = StateUnknownSectionPolicy.Reject;
+        Assert.Throws<InvalidStateException>(() => rejecting.LoadState(new MemoryStream(combined)));
+
+        FiveDoMachine warning = CreateMachine();
+        warning.LoadState(new MemoryStream(combined));
+
+        Assert.Contains(
+            warning.StateWarnings,
+            message => message.Contains("unknown state section", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void LoadState_FailureLeavesTheMachineUnchanged()
     {
         FiveDoMachine source = CreateMachine();
@@ -746,6 +767,17 @@ public sealed class SaveStateTests
         public uint Id => 0xDEADBEEF;
 
         public ushort Version => 1;
+
+        public void Save(IStateWriter writer) => writer.WriteByte(0x5A);
+
+        public void Load(IStateReader reader) => _ = reader.ReadByte();
+    }
+
+    private sealed class UnknownVersionSection : IStateSection
+    {
+        public uint Id => 0xDEADBEF0;
+
+        public ushort Version => 2;
 
         public void Save(IStateWriter writer) => writer.WriteByte(0x5A);
 

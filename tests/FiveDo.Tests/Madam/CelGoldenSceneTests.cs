@@ -300,6 +300,54 @@ public sealed class CelGoldenSceneTests
         Assert.True(cycles > 0);
     }
 
+    [Fact]
+    public void SkippedCcb_LatchesPointerRegistersWithoutDrawing()
+    {
+        (FiveDoMemory memory, MadamChip madam) = CreateScene(clipX: 7, clipY: 7);
+        CcbControl flags = CcbControl.NextPointerAbsolute
+                           | CcbControl.SourcePointerAbsolute
+                           | CcbControl.PlutPointerAbsolute
+                           | CcbControl.LoadPlut
+                           | CcbControl.Skip
+                           | CcbControl.Last;
+        memory.Ram.Write32(Ccb1, (uint)flags);
+        memory.Ram.Write32(Ccb1 + 4, 0);
+        memory.Ram.Write32(Ccb1 + 8, Source1);
+        memory.Ram.Write32(Ccb1 + 12, Plut1);
+        memory.Ram.Write32(Source1, 6 | 0x10);
+        memory.Ram.Write32(Source1 + 4, 0);
+
+        _ = RunCel(madam, Ccb1);
+
+        Assert.Equal(Source1 + 8, madam.Peek(0x5ac));
+        Assert.Equal(Plut1, madam.Peek(0x5a8));
+        Assert.Equal(0, ReadPixel(memory, 0, 0));
+    }
+
+    [Fact]
+    public void SkippedCcb_LatchesInvalidPlutPointerWithoutLoadingIt()
+    {
+        (FiveDoMemory memory, MadamChip madam) = CreateScene(clipX: 7, clipY: 7);
+        const uint invalidPlut = 0x00F0_0000;
+        CcbControl flags = CcbControl.NextPointerAbsolute
+                           | CcbControl.SourcePointerAbsolute
+                           | CcbControl.PlutPointerAbsolute
+                           | CcbControl.LoadPlut
+                           | CcbControl.Skip
+                           | CcbControl.Last;
+        memory.Ram.Write32(Ccb1, (uint)flags);
+        memory.Ram.Write32(Ccb1 + 4, 0);
+        memory.Ram.Write32(Ccb1 + 8, Source1);
+        memory.Ram.Write32(Ccb1 + 12, invalidPlut);
+        memory.Ram.Write32(Source1, 6 | 0x10);
+        memory.Ram.Write32(Source1 + 4, 0);
+
+        _ = RunCel(madam, Ccb1);
+
+        Assert.Equal(invalidPlut, madam.Peek(0x5a8));
+        Assert.Equal(0, ReadPixel(memory, 0, 0));
+    }
+
     private static void WriteComposite(FiveDoMemory memory)
     {
         WritePackedCcb(memory, Ccb1, nextCcb: Ccb2, last: false, position: (0, 0), source: Source1, plut: Plut1);

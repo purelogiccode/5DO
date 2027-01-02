@@ -754,7 +754,8 @@ public sealed class M2Mpeg : IM2BusDevice, IM2Stateful
         for (int y = y0; y < y1; y++)
         {
             ulong row = _formatOutput + ((ulong)(y - y0) * stride);
-            if (row < ramStart || row + ((ulong)(x1 - x0) * 4) > ramEndExclusive)
+            ulong rowBytes = (ulong)(x1 - x0) * (is16Bpp ? 2UL : 4UL);
+            if (row < ramStart || row + rowBytes > ramEndExclusive)
             {
                 continue;
             }

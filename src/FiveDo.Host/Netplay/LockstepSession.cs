@@ -1339,6 +1339,15 @@ public sealed class LockstepSession : IDisposable
         }
 
         long newest = _nextLocalFrame - 1;
+        // A delay larger than the packet's redundancy window must still include the
+        // frame every peer is currently waiting for; send the current window first and
+        // let later packets slide forward.
+        long maximumUseful = Frame + NetplayCodec.InputRedundancy - 1;
+        if (newest > maximumUseful)
+        {
+            newest = maximumUseful;
+        }
+
         var oldest = Math.Max(_options.FirstFrame, newest - NetplayCodec.InputRedundancy + 1);
         var count = 0;
         Dictionary<long, ControllerButton> inputs = _playerInputs[_localSlot];

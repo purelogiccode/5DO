@@ -109,7 +109,7 @@ public sealed class PresentationFramePipeline
         {
             _autoCropEnabled = autoCropEnabled;
             _manualCropSet = manualCropSet;
-            _manualCrop = manualCrop;
+            _manualCrop = manualCrop.Clamp();
             _highResolution = highResolution;
             _autoCrop.Reset();
         }
@@ -232,7 +232,15 @@ public sealed class PresentationFramePipeline
         {
             bool highResolution = _highResolutionProvider?.Invoke() ?? _highResolution;
             CropInsets manualCrop = ScaleManualOverscan(_manualCrop, highResolution);
-            if (manualCrop.IsEmpty || !manualCrop.Fits(width, height))
+            // High-resolution scaling can exceed CropInsets.MaxPixels per edge, so validate
+            // the actual scaled insets instead of the clamped native-pixel Fits helper.
+            if (manualCrop.IsEmpty
+                || manualCrop.Left < 0
+                || manualCrop.Top < 0
+                || manualCrop.Right < 0
+                || manualCrop.Bottom < 0
+                || width - manualCrop.Horizontal < CropInsets.MinimumVisibleSize
+                || height - manualCrop.Vertical < CropInsets.MinimumVisibleSize)
             {
                 return false;
             }

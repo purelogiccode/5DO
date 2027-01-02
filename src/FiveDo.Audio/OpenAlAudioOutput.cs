@@ -100,6 +100,7 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
     private readonly short[] _samples;
     private readonly float[] _floatFrames;
     private readonly float[] _pushFrame = new float[2];
+    private static readonly float[] SilenceChunk = new float[1024];
     private readonly int _syncOffsetFrames;
     private IOpenAlBackendSession? _initialSession;
     private volatile bool _disposed;
@@ -703,26 +704,38 @@ public sealed class OpenAlAudioOutput : IAudioSink, IDisposable
             return;
         }
 
-        // Positive sync offsets delay the stream by queueing silence ahead of the first
-        // real sample. The ring has enough extra capacity from ComputeBufferConfiguration.
+        // Positive sync offsets delay the stream by queueing the entire silence prefix
+        // ahead of the first real sample. The ring has enough extra capacity from
+        // ComputeBufferConfiguration; if it is temporarily full, drop this incoming
+        // sample rather than placing it ahead of the remaining silence.
         if (_silenceFramesRemaining > 0)
         {
-            _pushFrame[0] = 0f;
-            _pushFrame[1] = 0f;
-            int written;
-            lock (_ringGate)
+            while (_silenceFramesRemaining > 0)
             {
-                written = _ring.Write(_pushFrame);
+                int frames = Math.Min(_silenceFramesRemaining, SilenceChunk.Length / 2);
+                int written;
+                lock (_ringGate)
+                {
+                    written = _ring.Write(SilenceChunk.AsSpan(0, frames * 2));
+                }
+
+                if (written <= 0)
+                {
+                    break;
+                }
+
+                _silenceFramesRemaining -= written;
+                Interlocked.Add(ref _samplesPushed, written);
+                if (written < frames)
+                {
+                    break;
+                }
             }
 
-            if (written == 1)
-            {
-                Interlocked.Increment(ref _samplesPushed);
-                _silenceFramesRemaining--;
-            }
-            else
+            if (_silenceFramesRemaining > 0)
             {
                 Interlocked.Increment(ref _samplesDropped);
+                return;
             }
         }
 

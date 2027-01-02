@@ -37,6 +37,25 @@ public sealed class PhysicalDiscTocTests
     }
 
     [Fact]
+    public void ParseWindowsTocUsesBigEndianDeclaredDataLengthAndIgnoresTrailingBytes()
+    {
+        byte[] toc = BuildWindowsToc(
+            (1, 0x04, 0, 2, 0),
+            (0xAA, 0x00, 0, 8, 0));
+        var padded = new byte[toc.Length + 8];
+        toc.CopyTo(padded, 0);
+        int trailing = padded.Length - 8;
+        padded[trailing + 1] = 0x00;
+        padded[trailing + 2] = 0xFF;
+        padded[trailing + 5] = 0; // bogus trailing track descriptor
+
+        IReadOnlyList<DiscTrack> tracks = PhysicalDiscToc.ParseWindowsToc(padded);
+
+        DiscTrack track = Assert.Single(tracks);
+        Assert.Equal(450, track.SectorCount);
+    }
+
+    [Fact]
     public void ParseWindowsTocTreatsATrackZeroDescriptorAsTheLeadOut()
     {
         byte[] toc = BuildWindowsToc(
@@ -129,9 +148,9 @@ public sealed class PhysicalDiscTocTests
     private static byte[] BuildWindowsToc(params (int Track, int Control, int Minute, int Second, int Frame)[] entries)
     {
         var buffer = new byte[4 + (entries.Length * 8)];
-        int length = buffer.Length;
-        buffer[0] = (byte)length;
-        buffer[1] = (byte)(length >> 8);
+        int dataLength = buffer.Length - 2; // FirstTrack/LastTrack plus descriptors; excludes Length[2].
+        buffer[0] = (byte)(dataLength >> 8);
+        buffer[1] = (byte)dataLength;
         buffer[2] = 1;
         var lastTrack = 1;
         foreach ((int Track, int Control, int Minute, int Second, int Frame) entry in entries)

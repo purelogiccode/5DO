@@ -171,6 +171,7 @@ nav:
       - What's new: WhatsNew.md
       - Roadmap: Roadmap.md
       - Implementation plan: ImplementationPlan.md
+      - 3DO M2 performance plan: M2PerformancePlan.md
       - Netplay loopback probe: NetplayProbe.md
       - Lobby service: Lobby.md
       - Compatibility sweep: CompatibilitySweep.md

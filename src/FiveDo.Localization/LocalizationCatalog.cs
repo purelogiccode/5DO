@@ -72,7 +72,7 @@ public sealed class LocalizationCatalog
             throw new InvalidDataException($"Locale catalog '{sourceName}' is missing the 'locale' string.");
         }
 
-        var locale = localeElement.GetString()!.Trim();
+        var locale = localeElement.GetString()!.Trim().ToLowerInvariant();
         if (locale.Length == 0)
         {
             throw new InvalidDataException($"Locale catalog '{sourceName}' has an empty locale code.");
@@ -135,7 +135,7 @@ public sealed class LocalizationCatalog
         }
 
         return new LocalizationCatalog(
-            locale.ToLowerInvariant(),
+            locale,
             displayName,
             strings,
             englishTextToKey);

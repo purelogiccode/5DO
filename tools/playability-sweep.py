@@ -160,6 +160,11 @@ def run_title(cli: list[str], title: dict, out_root: Path, roots: dict[str, str]
     nvram = work / "nvram.ram"
     if nvram.exists():
         nvram.unlink()
+    for stale in work.glob("f*.png"):
+        stale.unlink()
+    for stale in (result_path, stderr_path):
+        if stale.exists():
+            stale.unlink()
 
     disc = expand(title["disc"], roots)
     bios = title.get("bios") or ""

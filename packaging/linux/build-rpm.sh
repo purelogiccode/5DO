@@ -117,7 +117,7 @@ mkdir -p %{buildroot}/usr/share/icons/hicolor/scalable/apps
 mkdir -p %{buildroot}/usr/share/icons/hicolor/256x256/apps
 mkdir -p %{buildroot}/usr/share/doc/5do
 mkdir -p %{buildroot}/usr/share/licenses/5do
-cp -a %{_bundle_dir}/. %{buildroot}/opt/5do/
+cp -a "%{_bundle_dir}"/. %{buildroot}/opt/5do/
 rm -f %{buildroot}/opt/5do/5do.desktop
 find %{buildroot}/opt/5do -type f \\( -name '*.pdb' -o -name '*.xml' \\) -delete
 find %{buildroot}/opt/5do -type d -exec chmod 0755 {} +
@@ -125,11 +125,11 @@ find %{buildroot}/opt/5do -type f -exec chmod 0644 {} +
 chmod 0755 %{buildroot}/opt/5do/FiveDo %{buildroot}/opt/5do/FiveDo.Cli
 ln -sf /opt/5do/FiveDo %{buildroot}/usr/bin/5do
 ln -sf /opt/5do/FiveDo.Cli %{buildroot}/usr/bin/5do-cli
-install -m 0644 %{_repo_dir}/packaging/5do.desktop %{buildroot}/usr/share/applications/5do.desktop
-install -m 0644 %{_repo_dir}/packaging/linux/5do.xml %{buildroot}/usr/share/mime/packages/5do.xml
-install -m 0644 %{_repo_dir}/packaging/linux/io.github.purelogiccode.FiveDO.metainfo.xml %{buildroot}/usr/share/metainfo/io.github.purelogiccode.FiveDO.metainfo.xml
-install -m 0644 %{_repo_dir}/packaging/5do.svg %{buildroot}/usr/share/icons/hicolor/scalable/apps/5do.svg
-install -m 0644 %{_repo_dir}/packaging/linux/5do-256.png %{buildroot}/usr/share/icons/hicolor/256x256/apps/5do.png
+install -m 0644 "%{_repo_dir}/packaging/5do.desktop" %{buildroot}/usr/share/applications/5do.desktop
+install -m 0644 "%{_repo_dir}/packaging/linux/5do.xml" %{buildroot}/usr/share/mime/packages/5do.xml
+install -m 0644 "%{_repo_dir}/packaging/linux/io.github.purelogiccode.FiveDO.metainfo.xml" %{buildroot}/usr/share/metainfo/io.github.purelogiccode.FiveDO.metainfo.xml
+install -m 0644 "%{_repo_dir}/packaging/5do.svg" %{buildroot}/usr/share/icons/hicolor/scalable/apps/5do.svg
+install -m 0644 "%{_repo_dir}/packaging/linux/5do-256.png" %{buildroot}/usr/share/icons/hicolor/256x256/apps/5do.png
 for document in README.md THIRD-PARTY-NOTICES.md; do
     if [ -f "%{_repo_dir}/\$document" ]; then
         install -m 0644 "%{_repo_dir}/\$document" "%{buildroot}/usr/share/doc/5do/\$document"

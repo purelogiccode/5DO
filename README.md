@@ -55,6 +55,11 @@
 > **Windows x64, Linux x64, and macOS arm64** are validated targets; Linux arm64 and
 > Windows arm64 pass the native runtime smoke. No BIOS ROMs, game images, or extracted
 > game assets are distributed here; supply legally obtained files.
+> **`master` after v1.28.3 (unreleased, not yet tagged):** includes the 3DO M2 sibling
+> core integration and performance passes plus the 2027-01-02 full-codebase deep review
+> (4,248 tests, 276 M2 tests), covering M2/CEL/state/audio/input/netplay/IPC/patches/
+> diagnostics/packaging fixes. Save-state formats and recorded compatibility baselines
+> are unchanged.
 > **Netplay > Host/Join Session** offers the online lobby with room codes, automatic
 > punching/relay fallback, forced relay or direct-only transport, encrypted transport,
 > and reconnect; the CLI adds 2-4 player and read-only spectator sessions.
@@ -185,7 +190,7 @@ bundles; see [Create3doM2Core.md](docs/Create3doM2Core.md) and
 | Version | `1.28.3` (released 2026-12-27) |
 | Validated platform | **Windows x64, Linux x64, and macOS arm64 GPU**; Linux arm64 and Windows arm64 pass runtime smoke |
 | Build/publish targets | Windows/Linux x64+arm64 and macOS arm64 (DMG); Intel macOS is unsupported |
-| Automated tests | **4,193 tests** on `master` (includes **268 M2 tests**) |
+| Automated tests | **4,248 tests** on `master` (includes **276 M2 tests**) |
 | 3DO M2 sibling core | Merged into `master`: pure C# `FiveDo.M2` (state version 31), all six Konami arcade sets at attract/gameplay checkpoints, Battle Tryst FMV, home FZ-35S prototype boot; integrated into desktop UI, CLI, library, diagnostics, and the five-bundle release workflows; `M2-B` performance gate closed 2027-01-02, then post-Phase-5 TE/DSPP/CPU passes reached **1.3564x-2.9034x** median real time across all gated scenarios (synthetic solid TE 9.70 ms, textured TE 5.25 ms), with a third span/texture/DSPP pass adding a paired 3.2-5.9% gain; deeper title/media work remains under `M2-A`/`M2-C`/`M2-D`/`M2-E` |
 | Optical media | 1,366 local CHDs opened and track-probed; **496 unique titles fully sector-verified**; 26-case BIOS matrix; 3 audio-only CHDs; `disc audio` exports CD-DA to WAV; physical Red Book CD-DA verified on a real drive |
 | Disc containers | ISO, BIN, CUE+BIN, CHD (parent/child), CDI, NRG, Alcohol MDS/MDX, CloneCD CCD/IMG/SUB, and ISO/BIN/CUE+BIN inside ZIP/7z |

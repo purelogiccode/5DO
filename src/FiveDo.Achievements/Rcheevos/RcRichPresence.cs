@@ -671,12 +671,18 @@ internal sealed class RcRichPresence
         var builder = new StringBuilder(text.Length);
         for (int index = 0; index < text.Length; index++)
         {
-            if (text[index] == '\\' && index + 1 < text.Length)
+            char value = text[index];
+            if (value == '\\')
             {
+                if (index + 1 < text.Length)
+                {
+                    builder.Append(text[++index]);
+                }
+
                 continue;
             }
 
-            builder.Append(text[index]);
+            builder.Append(value);
         }
 
         return builder.ToString();

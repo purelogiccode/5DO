@@ -90,6 +90,22 @@ public sealed class NetplayControlTests
     }
 
     [Fact]
+    public void DelayProfile_RoundTripsAndRejectsInvalidLengths()
+    {
+        byte[] profile = [4, 9, 6, 4];
+        byte[] payload = NetplayControlCodec.EncodeDelayProfile(profile);
+
+        Assert.True(NetplayControlCodec.TryDecodeDelayProfile(payload, out byte[] decoded));
+        Assert.Equal(profile, decoded);
+        Assert.False(NetplayControlCodec.TryDecodeDelayProfile([0x08, 2, 4], out _));
+        Assert.False(NetplayControlCodec.TryDecodeDelayProfile([0x08, 1, 4], out _));
+        Assert.False(NetplayControlCodec.TryDecodeDelayProfile([0x08, 2, 4, 121], out _));
+        Assert.Throws<ArgumentException>(() => NetplayControlCodec.EncodeDelayProfile([4]));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => NetplayControlCodec.EncodeDelayProfile([4, 121]));
+    }
+
+    [Fact]
     public void JoinResponse_RoundTrips()
     {
         var expected = new NetplayJoinResponse(

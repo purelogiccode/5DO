@@ -477,36 +477,43 @@ internal struct RcTypedValue
 
     private static bool CompareFloats(float f1, float f2, RcOperator oper)
     {
-        if (!f1.Equals(f2))
+        if (!float.IsNaN(f1) && f1.Equals(f2))
         {
-            float abs1 = f1 < 0 ? -f1 : f1;
-            float abs2 = f2 < 0 ? -f2 : f2;
-            float threshold = (abs1 < abs2 ? abs1 : abs2) * FloatEpsilon;
-            float diff = f1 - f2;
-            float absDiff = diff < 0 ? -diff : diff;
-
-            if (absDiff > threshold)
-            {
-                if (diff > threshold)
-                {
-                    return oper is RcOperator.Ne or RcOperator.Gt or RcOperator.Ge;
-                }
-
-                return oper is RcOperator.Ne or RcOperator.Lt or RcOperator.Le;
-            }
+            return oper is RcOperator.Eq or RcOperator.Ge or RcOperator.Le;
         }
 
-        return oper is RcOperator.Eq or RcOperator.Ge or RcOperator.Le;
+        float abs1 = f1 < 0 ? -f1 : f1;
+        float abs2 = f2 < 0 ? -f2 : f2;
+        float threshold = (abs1 < abs2 ? abs1 : abs2) * FloatEpsilon;
+        float diff = f1 - f2;
+        float absDiff = diff < 0 ? -diff : diff;
+        if (absDiff <= threshold)
+        {
+            return oper is RcOperator.Eq or RcOperator.Ge or RcOperator.Le;
+        }
+
+        if (diff > threshold)
+        {
+            return oper is RcOperator.Ne or RcOperator.Gt or RcOperator.Ge;
+        }
+
+        return oper is RcOperator.Ne or RcOperator.Lt or RcOperator.Le;
     }
 
     private static uint FloatToUnsigned(float value)
     {
-        if (!float.IsFinite(value) || value <= 0)
+        if (!float.IsFinite(value))
         {
             return 0;
         }
 
-        return value >= uint.MaxValue ? uint.MaxValue : unchecked((uint)value);
+        double truncated = Math.Truncate(value);
+        if (truncated < -9223372036854775808.0 || truncated >= 9223372036854775808.0)
+        {
+            return 0;
+        }
+
+        return unchecked((uint)(long)truncated);
     }
 
     private static int FloatToInt32(float value)

@@ -645,6 +645,33 @@ public sealed class M2DeviceTests
     }
 
     [Fact]
+    public void Cde_DmaValidationFailureAndResetDoNotArmCompletion()
+    {
+        var bus = new M2Bus();
+        bus.Map(0x2000_0000, 0x20, new M2Memory(0x20), "bio-slot0");
+        bus.Map(0x4000_0000, 0x20, new M2Memory(0x20), "ram");
+        var scheduler = new M2Scheduler();
+        var cde = new M2Cde(scheduler, bus);
+        cde.WriteUInt32(0x240, 0x800);
+        cde.WriteUInt32(0x1004, 0x2000_0000);
+        cde.WriteUInt32(0x1008, 0x4000_0000);
+        cde.WriteUInt32(0x100C, 3);
+
+        Assert.Throws<NotSupportedException>(() => cde.WriteUInt32(0x1000, 0x80));
+        Assert.Equal(0u, cde.ReadUInt32(0x1000));
+        Assert.Equal(0ul, cde.DmaTransferCount);
+        scheduler.Advance(2);
+        Assert.Equal(0u, cde.InterruptStatus & 0x80u);
+
+        cde.WriteUInt32(0x100C, 4);
+        cde.WriteUInt32(0x1000, 0x280); // Reset | CurrentValid.
+        Assert.Equal(0u, cde.ReadUInt32(0x1000));
+        Assert.Equal(0ul, cde.DmaTransferCount);
+        scheduler.Advance(2);
+        Assert.Equal(0u, cde.InterruptStatus & 0x80u);
+    }
+
+    [Fact]
     public void Vdu_BeamPositionTimersAndVdlParsers()
     {
         var scheduler = new M2Scheduler();

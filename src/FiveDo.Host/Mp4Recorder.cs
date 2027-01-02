@@ -115,6 +115,9 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
         {
             _frameRateNumerator = settings.FrameRate;
             _frameRateDenominator = 1;
+            // Phase the accumulator so the first source frame is kept and subsequent
+            // frames are decimated at the requested output rate.
+            _frameAccumulator = sourceFramesPerSecond - settings.FrameRate;
         }
         else
         {
@@ -429,15 +432,10 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
             return;
         }
 
-        if (_decimateFrames)
+        if (_decimateFrames
+            && !AdvanceDecimation(ref _frameAccumulator, _sourceFramesPerSecond, _settings.FrameRate))
         {
-            _frameAccumulator += _settings.FrameRate;
-            if (_frameAccumulator + 1e-9 < _sourceFramesPerSecond)
-            {
-                return;
-            }
-
-            _frameAccumulator -= _sourceFramesPerSecond;
+            return;
         }
 
         if (_useGpu && _gpuEncoder is null && !TryStartGpuEncoder(frame))
@@ -512,6 +510,19 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
             _failed = true;
             Failure = "The FFmpeg video encoder stopped accepting frames: " + exception.Message;
         }
+    }
+
+    /// <summary>Advances the frame-rate decimation accumulator and reports whether to keep a frame.</summary>
+    internal static bool AdvanceDecimation(ref double accumulator, double sourceFramesPerSecond, int targetFramesPerSecond)
+    {
+        accumulator += targetFramesPerSecond;
+        if (accumulator + 1e-9 < sourceFramesPerSecond)
+        {
+            return false;
+        }
+
+        accumulator -= sourceFramesPerSecond;
+        return true;
     }
 
     private bool TryStartGpuEncoder(VdlFrame frame)
@@ -604,51 +615,95 @@ public sealed class Mp4Recorder : IFrameSink, IDisposable
         _completed = true;
         try
         {
-            if (_gpuEncoder is not null)
-            {
-                try
-                {
-                    _gpuEncoder.Complete();
-                    if (_gpuEncoder.EncodedFrames == 0)
-                    {
-                        throw new InvalidOperationException(
-                            Failure ?? "No video frames were captured.");
-                    }
-
-                    _audio.Dispose();
-                    Mux();
-                }
-                finally
-                {
-                    _gpuEncoder.Dispose();
-                }
-
-                return;
-            }
-
-            if (_videoProcess is null || _capturedFrames == 0)
-            {
-                throw new InvalidOperationException(
-                    Failure ?? "No video frames were captured.");
-            }
-
-            CloseVideoEncoder();
-            _audio.Dispose();
-            Mux();
+            CompleteCore();
+        }
+        catch (InvalidOperationException exception)
+        {
+            Failure ??= exception.Message;
+            throw;
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or System.ComponentModel.Win32Exception
+            or ArgumentException
+            or NotSupportedException)
+        {
+            Failure ??= exception.Message;
+            throw new InvalidOperationException(
+                "The MP4 recording could not be finalized: " + exception.Message,
+                exception);
         }
         finally
         {
-            _audio.Dispose();
+            try
+            {
+                _audio.Dispose();
+            }
+            catch (Exception exception) when (exception is IOException
+                or UnauthorizedAccessException
+                or ObjectDisposedException)
+            {
+                Failure ??= exception.Message;
+            }
+
             Cleanup();
         }
+    }
+
+    private void CompleteCore()
+    {
+        if (_gpuEncoder is not null)
+        {
+            try
+            {
+                _gpuEncoder.Complete();
+                if (_gpuEncoder.EncodedFrames == 0)
+                {
+                    throw new InvalidOperationException(
+                        Failure ?? "No video frames were captured.");
+                }
+
+                _audio.Dispose();
+                Mux();
+            }
+            finally
+            {
+                _gpuEncoder.Dispose();
+            }
+
+            return;
+        }
+
+        if (_videoProcess is null || _capturedFrames == 0)
+        {
+            throw new InvalidOperationException(
+                Failure ?? "No video frames were captured.");
+        }
+
+        CloseVideoEncoder();
+        _audio.Dispose();
+        Mux();
     }
 
     /// <summary>Finalizes the recording on a worker thread.</summary>
     /// <param name="cancellationToken">Cancels the wait for the final mux.</param>
     /// <returns>A task that completes when the MP4 is written.</returns>
-    public Task CompleteAsync(CancellationToken cancellationToken = default)
+    public async Task CompleteAsync(CancellationToken cancellationToken = default)
     {
-        return Task.Run(Complete, cancellationToken);
+        Task completion = Task.Run(Complete, CancellationToken.None);
+        try
+        {
+            await completion.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            _ = completion.ContinueWith(
+                static task => _ = task.Exception,
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+            throw;
+        }
     }
 
     /// <inheritdoc />

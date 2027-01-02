@@ -364,35 +364,42 @@ internal static class Program
 
         DiffReport baseline = LoadReport(baselinePath);
         var changes = new List<string>();
-        foreach (var title in current.Titles)
+        foreach (var previous in baseline.Titles)
         {
-            DiffTitleResult? previous = baseline.Titles.FirstOrDefault(item =>
-                string.Equals(item.Id, title.Id, StringComparison.Ordinal));
-            if (previous is null)
+            DiffTitleResult? title = current.Titles.FirstOrDefault(item =>
+                string.Equals(item.Id, previous.Id, StringComparison.Ordinal));
+            if (title is null)
             {
+                changes.Add($"{previous.Id}: title missing from current report");
                 continue;
             }
 
-            foreach (var checkpoint in title.Checkpoints)
+            foreach (var oldCheckpoint in previous.Checkpoints)
             {
-                DiffCheckpointResult? oldCheckpoint = previous.Checkpoints.FirstOrDefault(item => item.Frame == checkpoint.Frame);
-                if (oldCheckpoint is null)
+                DiffCheckpointResult? checkpoint = title.Checkpoints.FirstOrDefault(item => item.Frame == oldCheckpoint.Frame);
+                if (checkpoint is null)
                 {
+                    changes.Add($"{previous.Id} f={oldCheckpoint.Frame}: checkpoint missing from current report");
                     continue;
                 }
 
-                foreach (var field in checkpoint.Fields)
+                foreach (var oldField in oldCheckpoint.Fields)
                 {
-                    DiffFieldResult? oldField = oldCheckpoint.Fields.FirstOrDefault(item =>
-                        string.Equals(item.Field, field.Field, StringComparison.Ordinal));
-                    if (oldField is null
-                        || string.Equals(oldField.FiveDo, field.FiveDo, StringComparison.Ordinal))
+                    DiffFieldResult? field = checkpoint.Fields.FirstOrDefault(item =>
+                        string.Equals(item.Field, oldField.Field, StringComparison.Ordinal));
+                    if (field is null)
+                    {
+                        changes.Add($"{previous.Id} f={oldCheckpoint.Frame} {oldField.Field}: field missing from current report");
+                        continue;
+                    }
+
+                    if (string.Equals(oldField.FiveDo, field.FiveDo, StringComparison.Ordinal))
                     {
                         continue;
                     }
 
                     changes.Add(
-                        $"{title.Id} f={checkpoint.Frame} {field.Field}: "
+                        $"{previous.Id} f={oldCheckpoint.Frame} {field.Field}: "
                         + $"{oldField.FiveDo ?? "-"} -> {field.FiveDo ?? "-"}");
                 }
             }

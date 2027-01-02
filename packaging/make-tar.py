@@ -39,7 +39,7 @@ def main() -> int:
         print(f"source directory not found: {source}", file=sys.stderr)
         return 2
 
-    mtime = int(os.environ.get("SOURCE_DATE_EPOCH", str(int(time.time()))))
+    mtime = int(os.environ.get("SOURCE_DATE_EPOCH", "0"))
 
     with open(destination, "wb") as raw:
         with gzip.GzipFile(

@@ -581,7 +581,7 @@ public sealed partial class M2TriangleEngine
                 remaining--;
             }
 
-            while (remaining >= 8)
+            while (remaining >= 8 && ramMask - srcOffset >= 7u)
             {
                 ulong value = Unsafe.ReadUnaligned<ulong>(
                     ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(ram), (nint)srcOffset));
@@ -621,10 +621,15 @@ public sealed partial class M2TriangleEngine
                 uint remaining = bytes;
                 while (remaining > 0)
                 {
-                    uint data = ((uint)ram[srcOffset] << 24)
-                        | ((uint)ram[srcOffset + 1] << 16)
-                        | ((uint)ram[srcOffset + 2] << 8)
-                        | ram[srcOffset + 3];
+                    uint data = ramMask - srcOffset >= 3u
+                        ? ((uint)ram[srcOffset] << 24)
+                            | ((uint)ram[srcOffset + 1] << 16)
+                            | ((uint)ram[srcOffset + 2] << 8)
+                            | ram[srcOffset + 3]
+                        : ((uint)ram[srcOffset] << 24)
+                            | ((uint)ram[(srcOffset + 1u) & ramMask] << 16)
+                            | ((uint)ram[(srcOffset + 2u) & ramMask] << 8)
+                            | ram[(srcOffset + 3u) & ramMask];
                     srcOffset = (srcOffset + 4u) & ramMask;
                     Unsafe.Add(ref pipRef, (int)(dstOffset >> 2)) = data;
                     dstOffset = (dstOffset + 4u) & 0x3FF;
