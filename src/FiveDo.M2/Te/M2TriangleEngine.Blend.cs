@@ -128,9 +128,12 @@ public sealed partial class M2TriangleEngine
                 fastMode = 3;
             }
         }
-        else if (destOutEn && !dst32)
+        else if (destOutEn)
         {
-            fastMode = (!ditherEnabled && !zEnabled && winClipEn == 0 && discardCtrl == 0) ? (byte)0 : (byte)1;
+            bool simple = !ditherEnabled && !zEnabled && winClipEn == 0 && discardCtrl == 0;
+            fastMode = dst32
+                ? (simple ? (byte)4 : (byte)5)
+                : (simple ? (byte)0 : (byte)1);
         }
 
         uint ditherMatA = db[DbDitherMatA];
@@ -545,6 +548,117 @@ public sealed partial class M2TriangleEngine
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void DestinationBlendSimpleZClip32(
+        in DestinationPipeline cfg,
+        uint x,
+        uint y,
+        uint w,
+        Rgba tiColor,
+        byte ssb,
+        ref uint status)
+    {
+        bool fbclipdis = (x >= cfg.FbClipX) || (y >= cfg.FbClipY);
+        if (fbclipdis)
+        {
+            status |= DbStatusFbClip;
+        }
+
+        bool winclipdis = false;
+        if (cfg.WinClipEn != 0)
+        {
+            bool inside = (x >= cfg.XMin) && (x < cfg.XMax) && (y >= cfg.YMin) && (y < cfg.YMax);
+            winclipdis = (cfg.WinClipIn && inside) || (cfg.WinClipOut && !inside);
+            if (winclipdis)
+            {
+                status |= DbStatusWinClip;
+            }
+        }
+
+        byte texA = SelectAlphaValue(cfg.AlphaCtrl, tiColor.A, _dbStateTexPath.A);
+        _dbStateTexPath.A = texA;
+
+        byte red = tiColor.R;
+        byte green = tiColor.G;
+        byte blue = tiColor.B;
+        if (cfg.DitherEnabled)
+        {
+            byte val = DitherAt(in cfg, x, y);
+            red = Dither(red, val);
+            green = Dither(green, val);
+            blue = Dither(blue, val);
+        }
+
+        bool zclip = false;
+        uint zaddr = 0;
+        if (cfg.ZEnabled)
+        {
+            int xOffs = unchecked(cfg.ZOffX + (int)x);
+            int yOffs = unchecked(cfg.ZOffY + (int)y);
+            zclip = (xOffs < 0)
+                || (yOffs < 0)
+                || (unchecked((uint)xOffs) >= cfg.ZClipX)
+                || (unchecked((uint)yOffs) >= cfg.ZClipY);
+            zaddr = unchecked(
+                cfg.ZBaseAddr
+                + ((unchecked((uint)xOffs) + (unchecked((uint)yOffs) * cfg.DstStride)) * 2u));
+        }
+
+        bool zclipdis = zclip && cfg.DiscardZClip;
+        if (zclipdis)
+        {
+            status |= DbStatusZClip;
+        }
+
+        bool zpixout = true;
+        bool zbufout = false;
+        if (cfg.ZEnabled && !zclip)
+        {
+            _statZBufferLoads++;
+            int zdiff = unchecked((int)(w - ReadBus16(zaddr)));
+            if (zdiff > 0)
+            {
+                zpixout = (cfg.ZCtrl & DbZCtrlZFuncOutGt) != 0;
+                zbufout = (cfg.ZCtrl & DbZCtrlZBufOutGt) != 0;
+                status |= DbStatusZFuncGt;
+            }
+            else if (zdiff == 0)
+            {
+                zpixout = (cfg.ZCtrl & DbZCtrlZPixOutEq) != 0;
+                zbufout = (cfg.ZCtrl & DbZCtrlZBufOutEq) != 0;
+                status |= DbStatusZFuncEq;
+            }
+            else
+            {
+                zpixout = (cfg.ZCtrl & DbZCtrlZPixOutLt) != 0;
+                zbufout = (cfg.ZCtrl & DbZCtrlZBufOutLt) != 0;
+                status |= DbStatusZFuncLt;
+            }
+        }
+
+        bool ssbdis = cfg.DiscardSsb && ssb == 0;
+        bool adis = cfg.DiscardA && texA == 0;
+        bool rgbdis = cfg.DiscardRgb
+            && red == 0
+            && green == 0
+            && blue == 0;
+        bool dis = fbclipdis || winclipdis || zclipdis || ssbdis || adis || rgbdis;
+
+        if (!dis)
+        {
+            if (zbufout && cfg.ZOutEn)
+            {
+                _statZBufferStores++;
+                WriteBus16(zaddr, (ushort)(w & 0xFFFFu));
+            }
+
+            if (zpixout && cfg.DestOutEn)
+            {
+                WriteDstPixel32(cfg, x, y, red, green, blue, ssb, texA);
+            }
+        }
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void WriteDstPixel16(
         in DestinationPipeline cfg,
@@ -580,6 +694,156 @@ public sealed partial class M2TriangleEngine
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void WriteDstPixel32(
+        in DestinationPipeline cfg,
+        uint x,
+        uint y,
+        byte red,
+        byte green,
+        byte blue,
+        byte ssb,
+        byte alpha)
+    {
+        uint mask = cfg.DestOutMask;
+        uint dstAddr = unchecked(cfg.DstBase + (((y * cfg.DstStride) + x) * 4u));
+        if (mask == 0xFu)
+        {
+            uint full = ((uint)((ssb << 7) | (alpha >> 1)) << 24)
+                | ((uint)red << 16)
+                | ((uint)green << 8)
+                | blue;
+            WriteBus32(dstAddr, full);
+            _statPixelStores++;
+            return;
+        }
+
+        uint old = ReadBus32(dstAddr);
+        byte sdsbA = (byte)((old >> 24) & 0xFFu);
+        byte sr = (byte)((old >> 16) & 0xFFu);
+        byte sg = (byte)((old >> 8) & 0xFFu);
+        byte sb = (byte)(old & 0xFFu);
+        uint output = 0;
+        output |= (uint)((mask & 8u) != 0 ? ((ssb << 7) | (alpha >> 1)) : sdsbA) << 24;
+        output |= (uint)((mask & 4u) != 0 ? red : sr) << 16;
+        output |= (uint)((mask & 2u) != 0 ? green : sg) << 8;
+        output |= (mask & 1u) != 0 ? blue : sb;
+        WriteBus32(dstAddr, output);
+        _statPixelStores++;
+    }
+
+    private interface IDestinationBlendWriter
+    {
+        static abstract void Write(
+            M2TriangleEngine engine,
+            in DestinationPipeline cfg,
+            uint x,
+            uint y,
+            uint w,
+            Rgba tiColor,
+            byte ssb,
+            ref uint status);
+    }
+
+    private readonly struct DestinationBlendWriter0 : IDestinationBlendWriter
+    {
+        public static void Write(
+            M2TriangleEngine engine,
+            in DestinationPipeline cfg,
+            uint x,
+            uint y,
+            uint w,
+            Rgba tiColor,
+            byte ssb,
+            ref uint status)
+        {
+            _ = y;
+            _ = w;
+            engine.DestinationBlendFast0(in cfg, x, y, tiColor, ssb, ref status);
+        }
+    }
+
+    private readonly struct DestinationBlendWriter1 : IDestinationBlendWriter
+    {
+        public static void Write(
+            M2TriangleEngine engine,
+            in DestinationPipeline cfg,
+            uint x,
+            uint y,
+            uint w,
+            Rgba tiColor,
+            byte ssb,
+            ref uint status)
+        {
+            engine.DestinationBlendSimpleZClip(in cfg, x, y, w, tiColor, ssb, ref status);
+        }
+    }
+
+    private readonly struct DestinationBlendWriter3 : IDestinationBlendWriter
+    {
+        public static void Write(
+            M2TriangleEngine engine,
+            in DestinationPipeline cfg,
+            uint x,
+            uint y,
+            uint w,
+            Rgba tiColor,
+            byte ssb,
+            ref uint status)
+        {
+            engine.DestinationBlendFastBlend(in cfg, x, y, w, tiColor, ssb, ref status);
+        }
+    }
+
+    private readonly struct DestinationBlendWriter4 : IDestinationBlendWriter
+    {
+        public static void Write(
+            M2TriangleEngine engine,
+            in DestinationPipeline cfg,
+            uint x,
+            uint y,
+            uint w,
+            Rgba tiColor,
+            byte ssb,
+            ref uint status)
+        {
+            _ = w;
+            engine.DestinationBlendFast0Dst32(in cfg, x, y, tiColor, ssb, ref status);
+        }
+    }
+
+    private readonly struct DestinationBlendWriter5 : IDestinationBlendWriter
+    {
+        public static void Write(
+            M2TriangleEngine engine,
+            in DestinationPipeline cfg,
+            uint x,
+            uint y,
+            uint w,
+            Rgba tiColor,
+            byte ssb,
+            ref uint status)
+        {
+            engine.DestinationBlendSimpleZClip32(in cfg, x, y, w, tiColor, ssb, ref status);
+        }
+    }
+
+    private readonly struct DestinationBlendWriterGeneral : IDestinationBlendWriter
+    {
+        public static void Write(
+            M2TriangleEngine engine,
+            in DestinationPipeline cfg,
+            uint x,
+            uint y,
+            uint w,
+            Rgba tiColor,
+            byte ssb,
+            ref uint status)
+        {
+            engine.DestinationBlend(in cfg, x, y, w, tiColor, ssb, ref status);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void DestinationBlendFastDispatch(
         in DestinationPipeline cfg,
         byte fastMode,
@@ -604,6 +868,31 @@ public sealed partial class M2TriangleEngine
         }
         else
         {
+            DestinationBlendFallback(in cfg, fastMode, x, y, w, tiColor, ssb, ref status);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private void DestinationBlendFallback(
+        in DestinationPipeline cfg,
+        byte fastMode,
+        uint x,
+        uint y,
+        uint w,
+        Rgba tiColor,
+        byte ssb,
+        ref uint status)
+    {
+        if (fastMode == 5)
+        {
+            DestinationBlendSimpleZClip32(in cfg, x, y, w, tiColor, ssb, ref status);
+        }
+        else if (fastMode == 4)
+        {
+            DestinationBlendFast0Dst32(in cfg, x, y, tiColor, ssb, ref status);
+        }
+        else
+        {
             DestinationBlend(in cfg, x, y, w, tiColor, ssb, ref status);
         }
     }
@@ -625,6 +914,26 @@ public sealed partial class M2TriangleEngine
 
         _dbStateTexPath.A = SelectAlphaValue(cfg.AlphaCtrl, tiColor.A, _dbStateTexPath.A);
         WriteDstPixel16(cfg, x, y, tiColor.R, tiColor.G, tiColor.B, ssb);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void DestinationBlendFast0Dst32(
+        in DestinationPipeline cfg,
+        uint x,
+        uint y,
+        Rgba tiColor,
+        byte ssb,
+        ref uint status)
+    {
+        if (x >= cfg.FbClipX || y >= cfg.FbClipY)
+        {
+            status |= DbStatusFbClip;
+            return;
+        }
+
+        byte texA = SelectAlphaValue(cfg.AlphaCtrl, tiColor.A, _dbStateTexPath.A);
+        _dbStateTexPath.A = texA;
+        WriteDstPixel32(cfg, x, y, tiColor.R, tiColor.G, tiColor.B, ssb, texA);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]

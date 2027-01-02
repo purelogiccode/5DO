@@ -116,6 +116,9 @@ internal sealed class DsppCore : IM2Stateful
         public int NumOps;
         public OperandSlot[] Slots = [];
         public int SlotCount;
+        public int WordCount;
+        public Operand[]? StaticOperands;
+        public int StaticWriteback = int.MinValue;
     }
 
     public DsppCore()
@@ -1128,6 +1131,25 @@ internal sealed class DsppCore : IM2Stateful
         }
 
         _opidx = 0;
+        if (template.StaticOperands is { } staticOperands)
+        {
+            Operand[] destination = _operands;
+            for (int i = 0; i < staticOperands.Length; i++)
+            {
+                destination[i] = staticOperands[i];
+            }
+
+            int wordCount = template.WordCount;
+            _pc = unchecked((ushort)(_pc + wordCount));
+            _tclock = unchecked((ushort)(_tclock - wordCount));
+            if (template.StaticWriteback != int.MinValue)
+            {
+                _writeback = template.StaticWriteback;
+            }
+
+            return wordCount;
+        }
+
         OperandSlot[] slots = template.Slots;
         Operand[] operands = _operands;
         int slot = 0;
@@ -1251,12 +1273,50 @@ internal sealed class DsppCore : IM2Stateful
             }
         }
 
+        OperandSlot[] slotArray = slots.ToArray();
+        int wordCount = 0;
+        bool isStatic = true;
+        int staticWriteback = int.MinValue;
+        Operand[]? staticOperands = null;
+        for (int i = 0; i < slotArray.Length; i++)
+        {
+            ref OperandSlot operand = ref slotArray[i];
+            if ((operand.Flags & 1) != 0)
+            {
+                wordCount++;
+            }
+
+            if (operand.Kind == 2 || (operand.Flags & 2) != 0)
+            {
+                isStatic = false;
+            }
+            else if ((operand.Flags & 4) != 0)
+            {
+                staticWriteback = operand.Value;
+            }
+        }
+
+        if (isStatic)
+        {
+            staticOperands = new Operand[slotArray.Length];
+            for (int i = 0; i < slotArray.Length; i++)
+            {
+                ref OperandSlot operand = ref slotArray[i];
+                staticOperands[i] = operand.Kind == 0
+                    ? new Operand { Value = operand.Value, Addr = -1 }
+                    : new Operand { Value = -1, Addr = operand.Value };
+            }
+        }
+
         return new OperandTemplate
         {
             Revision = _codeRevision,
             NumOps = numops,
-            Slots = slots.ToArray(),
+            Slots = slotArray,
             SlotCount = slots.Count,
+            WordCount = wordCount,
+            StaticOperands = staticOperands,
+            StaticWriteback = staticWriteback,
         };
     }
 

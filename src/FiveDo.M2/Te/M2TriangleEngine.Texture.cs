@@ -529,25 +529,14 @@ public sealed partial class M2TriangleEngine
         if ((_es[EsCntl] & EsCntlPerspectiveOff) == 0)
         {
             uint winv = NrInvert(w, out uint wshift);
-            uint uwshift = 0;
-            uint vwshift = 0;
-            if (uw < 0x0040_0000u)
-            {
-                int shifts = uw == 0
-                    ? 7
-                    : Math.Min(7, 22 - BitOperations.Log2(uw));
-                uw <<= shifts;
-                uwshift = (uint)shifts;
-            }
-
-            if (vw < 0x0040_0000u)
-            {
-                int shifts = vw == 0
-                    ? 7
-                    : Math.Min(7, 22 - BitOperations.Log2(vw));
-                vw <<= shifts;
-                vwshift = (uint)shifts;
-            }
+            int ushift = BitOperations.LeadingZeroCount(uw) - 9;
+            int vshift = BitOperations.LeadingZeroCount(vw) - 9;
+            ushift = ushift <= 0 ? 0 : (ushift >= 7 ? 7 : ushift);
+            vshift = vshift <= 0 ? 0 : (vshift >= 7 ? 7 : vshift);
+            uw <<= ushift;
+            vw <<= vshift;
+            uint uwshift = (uint)ushift;
+            uint vwshift = (uint)vshift;
 
             uint normalizedUw = uw >> 7;
             uint normalizedVw = vw >> 7;
@@ -593,25 +582,14 @@ public sealed partial class M2TriangleEngine
         out uint uo,
         out uint vo)
     {
-        uint uwshift = 0;
-        uint vwshift = 0;
-        if (uw < 0x0040_0000u)
-        {
-            int shifts = uw == 0
-                ? 7
-                : Math.Min(7, 22 - BitOperations.Log2(uw));
-            uw <<= shifts;
-            uwshift = (uint)shifts;
-        }
-
-        if (vw < 0x0040_0000u)
-        {
-            int shifts = vw == 0
-                ? 7
-                : Math.Min(7, 22 - BitOperations.Log2(vw));
-            vw <<= shifts;
-            vwshift = (uint)shifts;
-        }
+        int ushift = BitOperations.LeadingZeroCount(uw) - 9;
+        int vshift = BitOperations.LeadingZeroCount(vw) - 9;
+        ushift = ushift <= 0 ? 0 : (ushift >= 7 ? 7 : ushift);
+        vshift = vshift <= 0 ? 0 : (vshift >= 7 ? 7 : vshift);
+        uw <<= ushift;
+        vw <<= vshift;
+        uint uwshift = (uint)ushift;
+        uint vwshift = (uint)vshift;
 
         uint normalizedUw = uw >> 7;
         uint normalizedVw = vw >> 7;
@@ -998,7 +976,7 @@ public sealed partial class M2TriangleEngine
         }
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void GetTextureColorBilinearSimplePip(
         uint u,
         uint v,
@@ -1065,48 +1043,76 @@ public sealed partial class M2TriangleEngine
             out uint p1,
             out uint p2,
             out uint p3);
-        uint r0 = (p0 >> 16) & 0xFFu;
-        uint g0 = (p0 >> 8) & 0xFFu;
-        uint b0 = p0 & 0xFFu;
-        uint al0 = (p0 >> 24) & 0x7Fu;
-        uint a0 = (al0 << 1) | (al0 >> 6);
-        uint s0 = (p0 >> 31) & 1u;
-        uint r1 = (p1 >> 16) & 0xFFu;
-        uint g1 = (p1 >> 8) & 0xFFu;
-        uint b1 = p1 & 0xFFu;
-        uint al1 = (p1 >> 24) & 0x7Fu;
-        uint a1 = (al1 << 1) | (al1 >> 6);
-        uint s1 = (p1 >> 31) & 1u;
-        uint r2 = (p2 >> 16) & 0xFFu;
-        uint g2 = (p2 >> 8) & 0xFFu;
-        uint b2 = p2 & 0xFFu;
-        uint al2 = (p2 >> 24) & 0x7Fu;
-        uint a2 = (al2 << 1) | (al2 >> 6);
-        uint s2 = (p2 >> 31) & 1u;
-        uint r3 = (p3 >> 16) & 0xFFu;
-        uint g3 = (p3 >> 8) & 0xFFu;
-        uint b3 = p3 & 0xFFu;
-        uint al3 = (p3 >> 24) & 0x7Fu;
-        uint a3 = (al3 << 1) | (al3 >> 6);
-        uint s3 = (p3 >> 31) & 1u;
+        uint rg0 = ((p0 & 0xFF00u) << 8) | ((p0 >> 16) & 0xFFu);
+        uint ba0 = (p0 & 0xFFu) | ((p0 & 0x7F00_0000u) >> 7) | ((p0 >> 14) & 0x1_0000u);
+        uint rg1 = ((p1 & 0xFF00u) << 8) | ((p1 >> 16) & 0xFFu);
+        uint ba1 = (p1 & 0xFFu) | ((p1 & 0x7F00_0000u) >> 7) | ((p1 >> 14) & 0x1_0000u);
+        uint rg2 = ((p2 & 0xFF00u) << 8) | ((p2 >> 16) & 0xFFu);
+        uint ba2 = (p2 & 0xFFu) | ((p2 & 0x7F00_0000u) >> 7) | ((p2 >> 14) & 0x1_0000u);
+        uint rg3 = ((p3 & 0xFF00u) << 8) | ((p3 >> 16) & 0xFFu);
+        uint ba3 = (p3 & 0xFFu) | ((p3 & 0x7F00_0000u) >> 7) | ((p3 >> 14) & 0x1_0000u);
 
         uint ufrac = u & 0xFu;
         uint vfrac = v & 0xFu;
         uint omUfrac = 0x10u - ufrac;
         uint omVfrac = 0x10u - vfrac;
-        uint rgTop = (r0 | (g0 << 16)) * omUfrac + (r1 | (g1 << 16)) * ufrac;
-        uint rgBottom = (r2 | (g2 << 16)) * omUfrac + (r3 | (g3 << 16)) * ufrac;
+        uint rgTop = rg0 * omUfrac + rg1 * ufrac;
+        uint rgBottom = rg2 * omUfrac + rg3 * ufrac;
         uint rgSum = rgTop * omVfrac + rgBottom * vfrac;
         r = (rgSum >> 8) & 0xFFu;
         g = rgSum >> 24;
-        uint baTop = (b0 | (a0 << 16)) * omUfrac + (b1 | (a1 << 16)) * ufrac;
-        uint baBottom = (b2 | (a2 << 16)) * omUfrac + (b3 | (a3 << 16)) * ufrac;
+        uint baTop = ba0 * omUfrac + ba1 * ufrac;
+        uint baBottom = ba2 * omUfrac + ba3 * ufrac;
         uint baSum = baTop * omVfrac + baBottom * vfrac;
         b = (baSum >> 8) & 0xFFu;
         a = baSum >> 24;
-        uint sw = (s0 * omUfrac + s1 * ufrac) * omVfrac
-            + (s2 * omUfrac + s3 * ufrac) * vfrac;
-        s = sw >= 5u ? 1u : 0u;
+        uint ssMask = (p0 >> 31)
+            | ((p1 >> 30) & 2u)
+            | ((p2 >> 29) & 4u)
+            | ((p3 >> 28) & 8u);
+        s = BilinearSsbTable[(ufrac << 8) | (vfrac << 4) | ssMask];
+    }
+
+    private static readonly byte[] BilinearSsbTable = CreateBilinearSsbTable();
+
+    private static byte[] CreateBilinearSsbTable()
+    {
+        var table = new byte[16 * 16 * 16];
+        for (int u = 0; u < 16; u++)
+        {
+            for (int v = 0; v < 16; v++)
+            {
+                int omU = 16 - u;
+                int omV = 16 - v;
+                for (int mask = 0; mask < 16; mask++)
+                {
+                    int sw = 0;
+                    if ((mask & 1) != 0)
+                    {
+                        sw += omU * omV;
+                    }
+
+                    if ((mask & 2) != 0)
+                    {
+                        sw += u * omV;
+                    }
+
+                    if ((mask & 4) != 0)
+                    {
+                        sw += omU * v;
+                    }
+
+                    if ((mask & 8) != 0)
+                    {
+                        sw += u * v;
+                    }
+
+                    table[(u << 8) | (v << 4) | mask] = (byte)(sw >= 5 ? 1 : 0);
+                }
+            }
+        }
+
+        return table;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1280,6 +1286,152 @@ public sealed partial class M2TriangleEngine
             out b,
             out a,
             out ssb);
+    }
+
+    private interface ISimplePointTexelReader
+    {
+        static abstract uint ResolveDepth(uint samplerDepth);
+
+        static abstract uint ReadTexel(ref byte tramRef, uint adsum, uint depth, uint depthMask);
+    }
+
+    private readonly struct PointDepth1Reader : ISimplePointTexelReader
+    {
+        public static uint ResolveDepth(uint samplerDepth)
+        {
+            _ = samplerDepth;
+            return 1u;
+        }
+
+        public static uint ReadTexel(ref byte tramRef, uint adsum, uint depth, uint depthMask)
+        {
+            _ = depth;
+            _ = depthMask;
+            uint b = Unsafe.Add(ref tramRef, (nint)(((adsum >> 3) & (TramBytes - 1)) ^ 7u));
+            return (b >> (7 - (int)(adsum & 7u))) & 1u;
+        }
+    }
+
+    private readonly struct PointDepth2Reader : ISimplePointTexelReader
+    {
+        public static uint ResolveDepth(uint samplerDepth)
+        {
+            _ = samplerDepth;
+            return 2u;
+        }
+
+        public static uint ReadTexel(ref byte tramRef, uint adsum, uint depth, uint depthMask)
+        {
+            _ = depth;
+            _ = depthMask;
+            return ReadTwoBitTexel(ref tramRef, adsum);
+        }
+    }
+
+    private readonly struct PointDepth4Reader : ISimplePointTexelReader
+    {
+        public static uint ResolveDepth(uint samplerDepth)
+        {
+            _ = samplerDepth;
+            return 4u;
+        }
+
+        public static uint ReadTexel(ref byte tramRef, uint adsum, uint depth, uint depthMask)
+        {
+            _ = depth;
+            _ = depthMask;
+            uint b = Unsafe.Add(ref tramRef, (nint)(((adsum >> 3) & (TramBytes - 1)) ^ 7u));
+            return (b >> (4 - (int)(adsum & 7u))) & 0xFu;
+        }
+    }
+
+    private readonly struct PointDepth6Reader : ISimplePointTexelReader
+    {
+        public static uint ResolveDepth(uint samplerDepth)
+        {
+            _ = samplerDepth;
+            return 6u;
+        }
+
+        public static uint ReadTexel(ref byte tramRef, uint adsum, uint depth, uint depthMask)
+        {
+            _ = depth;
+            _ = depthMask;
+            return ReadSixBitTexel(ref tramRef, adsum);
+        }
+    }
+
+    private readonly struct PointDepth8Reader : ISimplePointTexelReader
+    {
+        public static uint ResolveDepth(uint samplerDepth)
+        {
+            _ = samplerDepth;
+            return 8u;
+        }
+
+        public static uint ReadTexel(ref byte tramRef, uint adsum, uint depth, uint depthMask)
+        {
+            _ = depth;
+            _ = depthMask;
+            return Unsafe.Add(ref tramRef, (nint)(((adsum >> 3) & (TramBytes - 1)) ^ 7u));
+        }
+    }
+
+    private readonly struct PointGeneralReader : ISimplePointTexelReader
+    {
+        public static uint ResolveDepth(uint samplerDepth)
+        {
+            return samplerDepth;
+        }
+
+        public static uint ReadTexel(ref byte tramRef, uint adsum, uint depth, uint depthMask)
+        {
+            return ReadSimplePipTexelFast(ref tramRef, adsum, depth, depthMask);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void GetTextureColorPointSimplePipDepthRef<TReader>(
+        ref byte tramRef,
+        ref uint pipRef,
+        uint u,
+        uint v,
+        in TextureSampler sampler,
+        out uint r,
+        out uint g,
+        out uint b,
+        out uint a,
+        out uint ssb)
+        where TReader : struct, ISimplePointTexelReader
+    {
+        uint u0 = (u >> 4) & sampler.UMask;
+        uint v0 = (v >> 4) & sampler.VMask;
+        if (!sampler.FullRange)
+        {
+            uint uMax = sampler.UMax;
+            uint vMax = sampler.VMax;
+            if (u0 > uMax)
+            {
+                u0 = uMax;
+            }
+
+            if (v0 > vMax)
+            {
+                v0 = vMax;
+            }
+        }
+
+        uint depth = TReader.ResolveDepth(sampler.Depth);
+        uint offset = unchecked((unchecked(v0 * sampler.VStep) + u0) >> (int)sampler.LodShift);
+        uint adsum = unchecked(sampler.BaseAddressBits + (offset * depth));
+        uint texel = TReader.ReadTexel(ref tramRef, adsum, depth, sampler.DepthMask);
+        uint pipVal = Unsafe.Add(ref pipRef, (int)unchecked((sampler.PipIndexOffset + (texel & sampler.CMask)) & 0xFFu));
+        r = (pipVal >> 16) & 0xFFu;
+        g = (pipVal >> 8) & 0xFFu;
+        b = pipVal & 0xFFu;
+        uint alpha = (pipVal >> 24) & 0x7Fu;
+        a = (alpha << 1) | (alpha >> 6);
+        ssb = (pipVal >> 31) & 1u;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
