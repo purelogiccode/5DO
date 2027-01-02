@@ -164,7 +164,11 @@ scenario is between 1.3176x and 2.6372x median real time on the reference host. 
   Total Vice, but used OpenAL Soft's null device because the automated Windows session
   exposes no default playback endpoint; a real-device desktop M2 audio soak was not run.
   Deferred performance work is optional cross-block superblock/direct-call linking;
-  native fallback was rejected by G2.
+  native fallback was rejected by G2. A post-Phase-5 optimization pass at commit
+  `5e634b85` improved 12 of 13 gated scenarios by 0.5-6.4% over the Phase 5 medians
+  (latest range 1.3408x-2.7817x; Polystars B within noise) and cut synthetic solid TE
+  from 26.39 ms to 10.32 ms and textured point TE from 9.28 ms to 5.35 ms with unchanged
+  frame hashes/checksums.
 - **TE/hardware limits at MAME parity:** `long` and `point` vertex formats throw
   `NotSupportedException`; LOD/linear/quasi-trilinear filters, some expansion/ALU/Z
   status details, and TE timing/DMA/cache are not modeled beyond MAME; remaining CDE

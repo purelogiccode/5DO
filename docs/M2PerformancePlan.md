@@ -1,6 +1,6 @@
 # 3DO M2 Performance Plan (M2-B)
 
-**Status:** Phases 0-5 complete (2027-01-02); G1 and G2 passed; M2-B closed with all gated scenarios ≥1.31x median and ≥1.30x worst single run
+**Status:** Phases 0-5 complete (2027-01-02); G1 and G2 passed; M2-B closed with all gated scenarios ≥1.31x median and ≥1.30x worst single run; post-Phase-5 TE/DSPP optimization pass complete (commit `5e634b85`, all gated scenarios ≥1.34x median)
 **Scope:** real-time arcade performance for the pure C# `FiveDo.M2` sibling core (`M2-B` in [ImplementationPlan.md](ImplementationPlan.md) §2.9)
 **Related:** [Create3doM2Core.md](Create3doM2Core.md) §10, [Compatibility.md](Compatibility.md) §10.41, [KnownIssues.md](KnownIssues.md), `benchmarks/FiveDo.M2.Benchmarks/README.md`
 
@@ -393,6 +393,24 @@ are unchanged. Residual gaps are outside M2-B: `M2-A` title depth/NVRAM and Worl
 JAA media, `M2-C` decision-gated hardware extensions, `M2-D` release-tag bundle evidence,
 `M2-E` home media/PAL edges, plus deferred cross-block superblock/direct-call linking and
 no real-device desktop audio soak.
+
+**Post-Phase-5 optimization pass (2027-01-02, commit `5e634b85`):** span-level generic
+destination writers and dedicated 32bpp fast destination writers (replacing per-pixel
+fast-mode dispatch and the general blend path for 32bpp non-blend pipelines); inlined
+bilinear simple-pip sampling in the affine Mode 1 and PerspectiveZ Blend 3/7 loops with
+hoisted sampler fields/tram/PIP references; 4096-byte bilinear SSB threshold table;
+depth-specialized point samplers; branchless `TexCoordGen` shift clamp; and DSPP
+precomputed static operand templates. Five-run medians: Polystars A 2.2831x / B 1.9124x,
+Total Vice A 2.2248x / B 2.0805x, Battle Tryst A 1.9885x / B 1.3512x, Heat of Eleven A
+2.1271x / B 1.7008x / C 1.3408x, Evil Night attract 2.7817x / gameplay 1.9322x, Hell
+Night attract 2.2258x / gameplay 1.7976x. Twelve of 13 scenarios improved 0.5-6.4% over
+the Phase 5 medians; Polystars B was +1.3% within host variance (paired A/B -1.0%).
+Synthetic solid TE fell from 26.39 ms to 10.32 ms and textured point TE from 9.28 ms to
+5.35 ms; CPU/machine were flat (54.37 ms; 535.28 ms / 5.665x) with unchanged checksums.
+Full Debug and Release suites 4,193/4,193, M2 268/268, format/InspectCode clean, state
+version 31 unchanged. Rejected experiments (compressed TRAM write buffering, lower JIT
+threshold, forced blend/TexCoordGen inlining, 64-bit bilinear packing, DSPP stamp/unroll
+micro-edits) were reverted after measurement.
 
 ---
 

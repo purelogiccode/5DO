@@ -385,6 +385,17 @@ reference only; bump `M2Machine` state versions with round-trip tests.
     desktop `M2SessionRunner`/audio pacing held 1.0002x (Polystars) and 0.9920x (Total
     Vice) with 0 dropped samples/0 underruns on OpenAL Soft's null device. State version
     31 and save/resume bytes unchanged.
+    Post-Phase-5 optimization pass (2027-01-02, commit `5e634b85`): span-level generic
+    TE destination writers, dedicated 32bpp fast destination writers, inlined/hoisted
+    bilinear simple-pip sampling with SSB lookup table, depth-specialized point samplers,
+    branchless TexCoordGen shift clamp, and DSPP precomputed static operand templates.
+    Five-run medians: Polystars A 2.2831x / B 1.9124x, Total Vice A 2.2248x / B 2.0805x,
+    Battle Tryst A 1.9885x / B 1.3512x, Heat of Eleven A 2.1271x / B 1.7008x / C 1.3408x,
+    Evil Night attract 2.7817x / gameplay 1.9322x, Hell Night attract 2.2258x / gameplay
+    1.7976x (12/13 improved 0.5-6.4%; Polystars B within noise); synthetic solid TE
+    26.39 -> 10.32 ms and textured point TE 9.28 -> 5.35 ms; CPU/machine flat. Full
+    Debug/Release suites 4,193/4,193, M2 268/268, format/InspectCode clean, state version
+    31 and all checksums unchanged.
   - Remaining/deferred (outside M2-B): `M2-A` deeper title/NVRAM validation and World
     Soccer JAA DEVICE CHECK media, `M2-C` decision-gated hardware extensions, `M2-D`
     release-tag five-bundle evidence, `M2-E` home card-media/PAL edges, optional

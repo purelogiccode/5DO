@@ -728,3 +728,71 @@ the same checksums.
   release-tag five-bundle publication evidence; `M2-E` home card-media/PAL edges. Cross-block
   superblock/direct-call linking remains deferred; native fallback was rejected by G2. A
   real-device M2 desktop audio soak was not run on this automated session.
+
+## Post-Phase-5 TE/DSPP optimization pass (2027-01-02)
+
+Follow-up optimization pass at commit `5e634b85` (local artifacts
+`artifacts/m2-bench/phase6/`). Five-run sequential medians on the reference host:
+
+| Scenario | Window | Emulated ms | Median ms | Min-max ms | Real-time | Checksum |
+|---|---|---:|---:|---:|---:|---|
+| `polystar` A (boot/attract 950 f) | 0-16 s | 16004.043 | 7009.9 | 6778.0-7095.7 | **2.2831x** | `400BC8E8:400BDB04:1DBCA925` |
+| `polystar` B (Stage 1 gameplay) | 28-42 s | 14000 | 7320.7 | 7182.9-7395.3 | **1.9124x** | `400C11B8:400C0DD0:727BC213` |
+| `totlvice` A (boot/attract 950 f) | 0-16 s | 16004.043 | 7193.4 | 7058.8-7363.8 | **2.2248x** | `4005BD68:40010F0C:BDE36783` |
+| `totlvice` B (STORE ROBBERY) | 28-40 s | 12000 | 5767.8 | 5580.8-5804.1 | **2.0805x** | `400115A0:40010F08:1A1A395F` |
+| `btltryst` A (attract/FMV) | 0-22 s | 22000 | 11063.4 | 10731.7-11523.5 | **1.9885x** | `4001164C:40010F74:7AE1E4BA` |
+| `btltryst` B (select/VS/Stage 1) | 22-30 s | 8000 | 5920.5 | 5771.0-5954.4 | **1.3512x** | `4001164C:40010F78:A9D9EAAA` |
+| `heatof11` A (attract/team select) | 0-24 s | 24000 | 11282.8 | 11217.8-11754.1 | **2.1271x** | `400DB29C:40010F74:E253CA9C` |
+| `heatof11` B (Brazil through kickoff) | 24-65 s | 41000 | 24106.4 | 23811.9-24386.1 | **1.7008x** | `4001164C:40010F74:ED58B97D` |
+| `heatof11` C (Japan path) | 56-70 s | 14000 | 10441.5 | 10324.1-10515.7 | **1.3408x** | `4001164C:40010F74:B2B8BEEC` |
+| `evilngt` attract/start | 0-44 s | 44000 | 15817.4 | 15790.6-16018.4 | **2.7817x** | `4001164C:40010F74:A2FAC9C9` |
+| `evilngt` gameplay (light gun) | 44-65 s | 21000 | 10868.4 | 10671.8-11081.7 | **1.9322x** | `40059D20:40010F74:918E673F` |
+| `hellngt` attract/start | 0-44 s | 44000 | 19767.7 | 19663.1-19856.0 | **2.2258x** | `40011650:40010F74:A0C08FB5` |
+| `hellngt` gameplay (light gun) | 44-65 s | 21000 | 11682.3 | 11420.8-11821.9 | **1.7976x** | `40011650:40010F74:C586889E` |
+
+Twelve of the 13 scenarios improved by 0.5-6.4% versus the Phase 5 final medians
+(Polystars A -1.6%, Totlvice A -1.9% / B -6.4%, Battle Tryst A -0.5% / B -2.5%, Heat
+of Eleven A -6.1% / B -3.3% / C -0.9%, Evil Night A -5.2% / B -4.6%, Hell Night A -5.8%
+/ B -4.9%); Polystars B was +1.3% within run-to-run noise (paired 6 s A/B runs measured
+-1.0%). Every frame hash and benchmark checksum is unchanged.
+
+### Post-Phase-5 changes
+
+- **TE destination writers:** span loops dispatch to a generic destination writer per
+  span instead of branching on the fast destination mode per pixel. 32bpp non-blend
+  pipelines now use dedicated fast writers (`Fast0`/`SimpleZClip` 32bpp equivalents)
+  instead of the general `DestinationBlend`/`WriteDstPixel` path.
+- **TE texture sampling:** bilinear simple-pip sampling is inlined into the affine Mode 1
+  and PerspectiveZ Blend 3/7 span loops with hoisted sampler fields and tram/PIP
+  references; PIP color/alpha extraction packs RG/BA directly; the bilinear SSB threshold
+  uses a precomputed 4096-byte table; point sampling selects depth-specialized 1/2/4/6/8
+  readers per span; `TexCoordGen`/`TexCoordGenPerspective` use a branchless
+  leading-zero-count shift clamp.
+- **DSPP:** operand templates whose slots are all constants or direct addresses without
+  dereferences precompute their resolved operand array, word count, and static writeback
+  once; `ParseOperands` then copies the resolved operands and applies PC/clock/skip
+  deltas in one step.
+- **Measured but not retained:** buffered TRAM bit writing for compressed TEXLOAD
+  (regressed Battle Tryst), lowering the JIT compile threshold from 16,384 to 4,096
+  (regressed 1-7% from compilation overhead), forcing `AggressiveInlining` on
+  `DestinationBlendSimpleZClip`/`FastBlend`/`TexCoordGen` (code-size/register pressure
+  regressed Hell Night and Polystars), 64-bit lane packing in the bilinear math (mixed),
+  and DSPP template stamp/operand-unroll micro-edits (0.3-0.7% regression), plus the
+  zero-operand ParseOperands skip (those workloads contain no zero-operand arithmetic
+  instructions).
+
+### Post-Phase-5 synthetic 5-run medians
+
+| Workload | Median | Min-max | Throughput / ratio | Checksum |
+|---|---:|---:|---:|---|
+| `cpu` 10M cycles | 54.37 ms | 53.43-57.48 ms | ~167.2 MIPS | `40001010:6A5A2920` |
+| `te/solid-shaded` 60 f | 10.32 ms | 9.81-10.42 ms | 0.172 ms/frame | `FFB39FFD889D3139` |
+| `te/textured-point` 30 f | 5.35 ms | 5.30-5.67 ms | 0.178 ms/frame | `9A2AD1A03311AB86` |
+| `machine/synthetic-busy-loop` 180 f | 535.28 ms | 533.14-539.92 ms | **5.665x** real time | `FFF00118:FFF00118:C0CA990` |
+
+The TE synthetic medians improved 60.9% (solid) and 42.3% (textured point) versus the
+Phase 5 final medians, driven by the 32bpp fast destination writers; CPU and machine
+medians were flat within host variance and all checksums are unchanged. Full Debug and
+Release suites pass 4,193/4,193 (M2 268/268), `dotnet format` is clean,
+`jb inspectcode --severity=WARNING` reports 0 results, state version 31 is unchanged,
+and all §5 frame-hash anchors match.

@@ -1,5 +1,18 @@
 # Project Status and Next Steps
 
+**2027-01-02, 3DO M2 post-Phase-5 TE/DSPP optimization pass (commit `5e634b85`):**
+Span-level generic destination writers and dedicated 32bpp fast destination writers,
+inlined/hoisted bilinear simple-pip sampling with an SSB lookup table, depth-specialized
+point samplers, branchless `TexCoordGen` shift clamping, and DSPP precomputed static
+operand templates. Five-run medians improved on 12 of 13 scenarios by 0.5-6.4% over the
+Phase 5 sweep (Polystars A 2.2831x / B 1.9124x, Total Vice A 2.2248x / B 2.0805x, Battle
+Tryst A 1.9885x / B 1.3512x, Heat of Eleven A 2.1271x / B 1.7008x / C 1.3408x, Evil
+Night attract 2.7817x / gameplay 1.9322x, Hell Night attract 2.2258x / gameplay 1.7976x);
+Polystars B was within run-to-run noise. Synthetic solid TE fell 26.39 -> 10.32 ms and
+textured point TE 9.28 -> 5.35 ms; CPU/machine medians were flat. Full Debug and Release
+suites pass 4,193/4,193 (M2 268/268), format/InspectCode clean, state version 31 and all
+checksums/frame hashes unchanged.
+
 **2027-01-02, 3DO M2 `M2-B` performance gate closed:**
 The final five-run acceptance sweep at commit `ca654750` on the reference host (Ryzen 9
 7900, 31 GB visible RAM, Windows 11 build 26300, .NET 11.0.1, High performance) put all 13

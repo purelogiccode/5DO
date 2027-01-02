@@ -2436,10 +2436,17 @@ null device. The final regression baseline is
 `M2-B`: `M2-A` deeper title/NVRAM and World Soccer JAA DEVICE CHECK media, `M2-C`
 decision-gated TE/CDE/VDU hardware extensions, `M2-D` release-tag five-bundle evidence,
 `M2-E` home card-media/PAL edges, deferred cross-block superblock/direct-call linking,
-and no real-device desktop M2 audio soak. Full evidence, hashes, oracle commands, and
-gaps: [Create3doM2Core.md](Create3doM2Core.md), [M2MpegDesign.md](M2MpegDesign.md),
-`benchmarks/FiveDo.M2.Benchmarks/README.md`, `tools/m2-oracle/README.md`, and
-`tests/FiveDo.Tests/M2/`.
+and no real-device desktop M2 audio soak. A post-Phase-5 optimization pass at commit
+`5e634b85` (span-level generic destination writers with dedicated 32bpp fast writers,
+inlined/hoisted bilinear sampling with an SSB table, depth-specialized point samplers,
+branchless `TexCoordGen` shift clamp, and DSPP precomputed static operand templates)
+improved 12 of 13 gated scenarios by 0.5-6.4% over those medians (latest 1.3408x-2.7817x
+median; Totlvice B 2.0805x, Hell Night gameplay 1.7976x, Evil Night gameplay 1.9322x;
+Polystars B within noise) and cut synthetic solid TE from 26.39 ms to 10.32 ms and
+textured point TE from 9.28 ms to 5.35 ms with unchanged checksums. Full evidence,
+hashes, oracle commands, and gaps: [Create3doM2Core.md](Create3doM2Core.md),
+[M2MpegDesign.md](M2MpegDesign.md), `benchmarks/FiveDo.M2.Benchmarks/README.md`,
+`tools/m2-oracle/README.md`, and `tests/FiveDo.Tests/M2/`.
 
 ## 11. Reference comparison (2026-10-23, updated 2026-10-24)
 
