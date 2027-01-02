@@ -1042,14 +1042,53 @@ public sealed partial class M2TriangleEngine
 
         uint row0 = unchecked(v0 * sampler.VStep);
         uint row1 = unchecked(v1 * sampler.VStep);
-        AddrFromRow(row0, u0, in sampler, out uint texaddr, out uint texbit);
-        GetTexelSimplePip(texaddr, texbit, in sampler, out uint r0, out uint g0, out uint b0, out uint a0, out uint s0);
-        AddrFromRow(row0, u1, in sampler, out texaddr, out texbit);
-        GetTexelSimplePip(texaddr, texbit, in sampler, out uint r1, out uint g1, out uint b1, out uint a1, out uint s1);
-        AddrFromRow(row1, u0, in sampler, out texaddr, out texbit);
-        GetTexelSimplePip(texaddr, texbit, in sampler, out uint r2, out uint g2, out uint b2, out uint a2, out uint s2);
-        AddrFromRow(row1, u1, in sampler, out texaddr, out texbit);
-        GetTexelSimplePip(texaddr, texbit, in sampler, out uint r3, out uint g3, out uint b3, out uint a3, out uint s3);
+        int lodShift = (int)sampler.LodShift;
+        uint depth = sampler.Depth;
+        uint depthMask = sampler.DepthMask;
+        uint baseAddressBits = sampler.BaseAddressBits;
+        uint pipOffset = sampler.PipIndexOffset;
+        uint cMask = sampler.CMask;
+        ref byte tramRef = ref MemoryMarshal.GetArrayDataReference(_tramData);
+        ref uint pipRef = ref MemoryMarshal.GetArrayDataReference(_pip);
+        FetchFourSimplePipValues(
+            ref tramRef,
+            ref pipRef,
+            unchecked(baseAddressBits + (((unchecked(row0 + u0)) >> lodShift) * depth)),
+            unchecked(baseAddressBits + (((unchecked(row0 + u1)) >> lodShift) * depth)),
+            unchecked(baseAddressBits + (((unchecked(row1 + u0)) >> lodShift) * depth)),
+            unchecked(baseAddressBits + (((unchecked(row1 + u1)) >> lodShift) * depth)),
+            depth,
+            depthMask,
+            pipOffset,
+            cMask,
+            out uint p0,
+            out uint p1,
+            out uint p2,
+            out uint p3);
+        uint r0 = (p0 >> 16) & 0xFFu;
+        uint g0 = (p0 >> 8) & 0xFFu;
+        uint b0 = p0 & 0xFFu;
+        uint al0 = (p0 >> 24) & 0x7Fu;
+        uint a0 = (al0 << 1) | (al0 >> 6);
+        uint s0 = (p0 >> 31) & 1u;
+        uint r1 = (p1 >> 16) & 0xFFu;
+        uint g1 = (p1 >> 8) & 0xFFu;
+        uint b1 = p1 & 0xFFu;
+        uint al1 = (p1 >> 24) & 0x7Fu;
+        uint a1 = (al1 << 1) | (al1 >> 6);
+        uint s1 = (p1 >> 31) & 1u;
+        uint r2 = (p2 >> 16) & 0xFFu;
+        uint g2 = (p2 >> 8) & 0xFFu;
+        uint b2 = p2 & 0xFFu;
+        uint al2 = (p2 >> 24) & 0x7Fu;
+        uint a2 = (al2 << 1) | (al2 >> 6);
+        uint s2 = (p2 >> 31) & 1u;
+        uint r3 = (p3 >> 16) & 0xFFu;
+        uint g3 = (p3 >> 8) & 0xFFu;
+        uint b3 = p3 & 0xFFu;
+        uint al3 = (p3 >> 24) & 0x7Fu;
+        uint a3 = (al3 << 1) | (al3 >> 6);
+        uint s3 = (p3 >> 31) & 1u;
 
         uint ufrac = u & 0xFu;
         uint vfrac = v & 0xFu;
@@ -1098,17 +1137,155 @@ public sealed partial class M2TriangleEngine
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void AddrFromRow(uint rowOffset, uint u0, in TextureSampler sampler, out uint texAddr, out uint texBit)
+    private static uint FetchPipAt(ref uint pipRef, uint texel, uint pipOffset, uint cMask)
+    {
+        return Unsafe.Add(ref pipRef, (int)unchecked((pipOffset + (texel & cMask)) & 0xFFu));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint ReadSixBitTexel(ref byte tramRef, uint adsum)
+    {
+        uint byteAddr = (adsum >> 3) & (TramBytes - 1);
+        uint b0 = Unsafe.Add(ref tramRef, (nint)(byteAddr ^ 7u));
+        uint b1 = Unsafe.Add(ref tramRef, (nint)(((byteAddr + 1u) & (TramBytes - 1)) ^ 7u));
+        uint value = (b0 << 8) | b1;
+        return (value >> (10 - (int)(adsum & 7u))) & 0x3Fu;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void FetchFourSimplePipValues(
+        ref byte tramRef,
+        ref uint pipRef,
+        uint ad0,
+        uint ad1,
+        uint ad2,
+        uint ad3,
+        uint depth,
+        uint depthMask,
+        uint pipOffset,
+        uint cMask,
+        out uint p0,
+        out uint p1,
+        out uint p2,
+        out uint p3)
+    {
+        if (depth == 8u)
+        {
+            p0 = FetchPipAt(
+                ref pipRef,
+                Unsafe.Add(ref tramRef, (nint)(((ad0 >> 3) & (TramBytes - 1)) ^ 7u)),
+                pipOffset,
+                cMask);
+            p1 = FetchPipAt(
+                ref pipRef,
+                Unsafe.Add(ref tramRef, (nint)(((ad1 >> 3) & (TramBytes - 1)) ^ 7u)),
+                pipOffset,
+                cMask);
+            p2 = FetchPipAt(
+                ref pipRef,
+                Unsafe.Add(ref tramRef, (nint)(((ad2 >> 3) & (TramBytes - 1)) ^ 7u)),
+                pipOffset,
+                cMask);
+            p3 = FetchPipAt(
+                ref pipRef,
+                Unsafe.Add(ref tramRef, (nint)(((ad3 >> 3) & (TramBytes - 1)) ^ 7u)),
+                pipOffset,
+                cMask);
+            return;
+        }
+
+        if (depth == 6u)
+        {
+            p0 = FetchPipAt(ref pipRef, ReadSixBitTexel(ref tramRef, ad0), pipOffset, cMask);
+            p1 = FetchPipAt(ref pipRef, ReadSixBitTexel(ref tramRef, ad1), pipOffset, cMask);
+            p2 = FetchPipAt(ref pipRef, ReadSixBitTexel(ref tramRef, ad2), pipOffset, cMask);
+            p3 = FetchPipAt(ref pipRef, ReadSixBitTexel(ref tramRef, ad3), pipOffset, cMask);
+            return;
+        }
+
+        if (depth == 2u)
+        {
+            p0 = FetchPipAt(ref pipRef, ReadTwoBitTexel(ref tramRef, ad0), pipOffset, cMask);
+            p1 = FetchPipAt(ref pipRef, ReadTwoBitTexel(ref tramRef, ad1), pipOffset, cMask);
+            p2 = FetchPipAt(ref pipRef, ReadTwoBitTexel(ref tramRef, ad2), pipOffset, cMask);
+            p3 = FetchPipAt(ref pipRef, ReadTwoBitTexel(ref tramRef, ad3), pipOffset, cMask);
+            return;
+        }
+
+        FetchGenericPipValue(ref tramRef, ref pipRef, ad0, depth, depthMask, pipOffset, cMask, out p0);
+        FetchGenericPipValue(ref tramRef, ref pipRef, ad1, depth, depthMask, pipOffset, cMask, out p1);
+        FetchGenericPipValue(ref tramRef, ref pipRef, ad2, depth, depthMask, pipOffset, cMask, out p2);
+        FetchGenericPipValue(ref tramRef, ref pipRef, ad3, depth, depthMask, pipOffset, cMask, out p3);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint ReadTwoBitTexel(ref byte tramRef, uint adsum)
+    {
+        uint b = Unsafe.Add(ref tramRef, (nint)(((adsum >> 3) & (TramBytes - 1)) ^ 7u));
+        return (b >> (6 - (int)(adsum & 7u))) & 0x3u;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void FetchGenericPipValue(
+        ref byte tramRef,
+        ref uint pipRef,
+        uint adsum,
+        uint depth,
+        uint depthMask,
+        uint pipOffset,
+        uint cMask,
+        out uint pipValue)
+    {
+        uint texel = ReadDirectTramTexelFallback(ref tramRef, adsum, depth, depthMask);
+        pipValue = FetchPipAt(ref pipRef, texel, pipOffset, cMask);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static uint AddressBitsFromRow(uint rowOffset, uint u0, in TextureSampler sampler)
     {
         uint offset = unchecked((rowOffset + u0) >> (int)sampler.LodShift);
         offset = unchecked(offset * sampler.Depth);
-        uint adsum = unchecked(sampler.BaseAddressBits + offset);
+        return unchecked(sampler.BaseAddressBits + offset);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void AddrFromRow(uint rowOffset, uint u0, in TextureSampler sampler, out uint texAddr, out uint texBit)
+    {
+        uint adsum = AddressBitsFromRow(rowOffset, u0, in sampler);
         texAddr = adsum >> 5;
         texBit = adsum & 31u;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void GetTextureColorPointSimplePip(
+        uint u,
+        uint v,
+        in TextureSampler sampler,
+        out uint r,
+        out uint g,
+        out uint b,
+        out uint a,
+        out uint ssb)
+    {
+        ref byte tramRef = ref MemoryMarshal.GetArrayDataReference(_tramData);
+        ref uint pipRef = ref MemoryMarshal.GetArrayDataReference(_pip);
+        GetTextureColorPointSimplePipRef(
+            ref tramRef,
+            ref pipRef,
+            u,
+            v,
+            in sampler,
+            out r,
+            out g,
+            out b,
+            out a,
+            out ssb);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void GetTextureColorPointSimplePipRef(
+        ref byte tramRef,
+        ref uint pipRef,
         uint u,
         uint v,
         in TextureSampler sampler,
@@ -1135,9 +1312,22 @@ public sealed partial class M2TriangleEngine
             }
         }
 
+        uint depth = sampler.Depth;
         uint offset = unchecked((unchecked(v0 * sampler.VStep) + u0) >> (int)sampler.LodShift);
-        uint adsum = unchecked(sampler.BaseAddressBits + (offset * sampler.Depth));
-        GetTexelSimplePip(adsum >> 5, adsum & 31u, in sampler, out r, out g, out b, out a, out ssb);
+        uint adsum = unchecked(sampler.BaseAddressBits + (offset * depth));
+        GetTexelSimplePipRef(
+            ref tramRef,
+            ref pipRef,
+            adsum,
+            depth,
+            sampler.DepthMask,
+            sampler.PipIndexOffset,
+            sampler.CMask,
+            out r,
+            out g,
+            out b,
+            out a,
+            out ssb);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1148,18 +1338,128 @@ public sealed partial class M2TriangleEngine
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void GetTexelSimplePip(
-        uint texAddr,
-        uint texBit,
-        in TextureSampler sampler,
+    private static uint ReadSimplePipTexelFast(ref byte tramRef, uint adsum, uint depth, uint depthMask)
+    {
+        if (depth == 8u)
+        {
+            return Unsafe.Add(ref tramRef, (nint)(((adsum >> 3) & (TramBytes - 1)) ^ 7u));
+        }
+
+        if (depth == 6u)
+        {
+            return ReadSixBitTexel(ref tramRef, adsum);
+        }
+
+        if (depth == 2u)
+        {
+            return ReadTwoBitTexel(ref tramRef, adsum);
+        }
+
+        if (depth == 4u)
+        {
+            uint b = Unsafe.Add(ref tramRef, (nint)(((adsum >> 3) & (TramBytes - 1)) ^ 7u));
+            return (b >> (4 - (int)(adsum & 7u))) & 0xFu;
+        }
+
+        return ReadDirectTramTexelFallback(ref tramRef, adsum, depth, depthMask);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static uint ReadDirectTramTexelFallback(ref byte tramRef, uint adsum, uint depth, uint depthMask)
+    {
+        if (depth == 8u)
+        {
+            return Unsafe.Add(ref tramRef, (nint)(((adsum >> 3) & (TramBytes - 1)) ^ 7u));
+        }
+
+        if (depth == 4u)
+        {
+            uint b = Unsafe.Add(ref tramRef, (nint)(((adsum >> 3) & (TramBytes - 1)) ^ 7u));
+            return (b >> (4 - (int)(adsum & 7u))) & 0xFu;
+        }
+
+        if (depth == 6u)
+        {
+            uint byteAddr = (adsum >> 3) & (TramBytes - 1);
+            uint b0 = Unsafe.Add(ref tramRef, (nint)(byteAddr ^ 7u));
+            uint b1 = Unsafe.Add(ref tramRef, (nint)(((byteAddr + 1u) & (TramBytes - 1)) ^ 7u));
+            uint value = (b0 << 8) | b1;
+            return (value >> (10 - (int)(adsum & 7u))) & 0x3Fu;
+        }
+
+        if (depth == 2u)
+        {
+            uint b = Unsafe.Add(ref tramRef, (nint)(((adsum >> 3) & (TramBytes - 1)) ^ 7u));
+            return (b >> (6 - (int)(adsum & 7u))) & 0x3u;
+        }
+
+        if (depth == 1u)
+        {
+            uint b = Unsafe.Add(ref tramRef, (nint)(((adsum >> 3) & (TramBytes - 1)) ^ 7u));
+            return (b >> (7 - (int)(adsum & 7u))) & 1u;
+        }
+
+        if (depth == 16u)
+        {
+            uint byteAddr = (adsum >> 3) & (TramBytes - 1);
+            uint hi = Unsafe.Add(ref tramRef, (nint)(byteAddr ^ 7u));
+            uint lo = Unsafe.Add(ref tramRef, (nint)(((byteAddr + 1u) & (TramBytes - 1)) ^ 7u));
+            return (hi << 8) | lo;
+        }
+
+        if (depth == 32u)
+        {
+            uint byteAddr = (adsum >> 3) & (TramBytes - 1);
+            uint b0 = Unsafe.Add(ref tramRef, (nint)(byteAddr ^ 7u));
+            uint b1 = Unsafe.Add(ref tramRef, (nint)(((byteAddr + 1u) & (TramBytes - 1)) ^ 7u));
+            uint b2 = Unsafe.Add(ref tramRef, (nint)(((byteAddr + 2u) & (TramBytes - 1)) ^ 7u));
+            uint b3 = Unsafe.Add(ref tramRef, (nint)(((byteAddr + 3u) & (TramBytes - 1)) ^ 7u));
+            return (b0 << 24) | (b1 << 16) | (b2 << 8) | b3;
+        }
+
+        if (depth == 0u)
+        {
+            return 0;
+        }
+
+        uint rawWordAddress = adsum >> 5;
+        uint bitOffset = adsum & 31u;
+        uint wordByteOffset = (((rawWordAddress & (TramWords - 1)) ^ 1u) << 2);
+        uint word0 = Unsafe.Add(ref tramRef, (nint)wordByteOffset)
+            | ((uint)Unsafe.Add(ref tramRef, (nint)(wordByteOffset + 1u)) << 8)
+            | ((uint)Unsafe.Add(ref tramRef, (nint)(wordByteOffset + 2u)) << 16)
+            | ((uint)Unsafe.Add(ref tramRef, (nint)(wordByteOffset + 3u)) << 24);
+        if (bitOffset + depth <= 32u)
+        {
+            return (word0 >> (int)(32u - bitOffset - depth)) & depthMask;
+        }
+
+        uint nextWordByteOffset = ((((rawWordAddress + 1u) & (TramWords - 1)) ^ 1u) << 2);
+        uint word1 = Unsafe.Add(ref tramRef, (nint)nextWordByteOffset)
+            | ((uint)Unsafe.Add(ref tramRef, (nint)(nextWordByteOffset + 1u)) << 8)
+            | ((uint)Unsafe.Add(ref tramRef, (nint)(nextWordByteOffset + 2u)) << 16)
+            | ((uint)Unsafe.Add(ref tramRef, (nint)(nextWordByteOffset + 3u)) << 24);
+        ulong stream = ((ulong)word0 << 32) | word1;
+        return (uint)(stream >> (int)(64u - bitOffset - depth)) & depthMask;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void GetTexelSimplePipRef(
+        ref byte tramRef,
+        ref uint pipRef,
+        uint adsum,
+        uint depth,
+        uint depthMask,
+        uint pipOffset,
+        uint cMask,
         out uint r,
         out uint g,
         out uint b,
         out uint a,
         out uint ssb)
     {
-        uint texel = ReadTramBits(texAddr, texBit, in sampler);
-        uint pipVal = ReadPipValue((sampler.PipIndexOffset + (texel & sampler.CMask)) & 0xFFu);
+        uint texel = ReadSimplePipTexelFast(ref tramRef, adsum, depth, depthMask);
+        uint pipVal = Unsafe.Add(ref pipRef, (int)unchecked((pipOffset + (texel & cMask)) & 0xFFu));
         r = (pipVal >> 16) & 0xFFu;
         g = (pipVal >> 8) & 0xFFu;
         b = pipVal & 0xFFu;

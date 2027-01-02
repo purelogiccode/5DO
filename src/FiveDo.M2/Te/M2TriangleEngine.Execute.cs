@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace FiveDo.M2;
 
@@ -1032,6 +1033,8 @@ public sealed partial class M2TriangleEngine
         }
 
         uint destStatus = _db[DbStatus];
+        ref byte tramRef = ref MemoryMarshal.GetArrayDataReference(_tramData);
+        ref uint pipRef = ref MemoryMarshal.GetArrayDataReference(_pip);
         while (xs != xe)
         {
             uint w16;
@@ -1049,7 +1052,7 @@ public sealed partial class M2TriangleEngine
                 TexCoordGen(wrange, uw, vw, w, out u, out v);
             }
 
-            GetTextureColorPointSimplePip(u, v, in textureSampler, out uint rt, out uint gt, out uint bt, out _, out uint ssbt);
+            GetTextureColorPointSimplePipRef(ref tramRef, ref pipRef, u, v, in textureSampler, out uint rt, out uint gt, out uint bt, out _, out uint ssbt);
             var texout = new Rgba
             {
                 R = Multiply((byte)(r >> 11), (byte)rt),
@@ -1437,11 +1440,15 @@ public sealed partial class M2TriangleEngine
         bool skipTexClamp = RangeWithin(unchecked((int)uw), unchecked((int)stepUw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)vw), unchecked((int)stepVw), count, 0x007F_FFFF);
         uint destStatus = _db[DbStatus];
+        ref byte tramRef = ref MemoryMarshal.GetArrayDataReference(_tramData);
+        ref uint pipRef = ref MemoryMarshal.GetArrayDataReference(_pip);
         while (xs != xe)
         {
             uint u = uw >> textureShift;
             uint v = vw >> textureShift;
-            GetTextureColorPointSimplePip(
+            GetTextureColorPointSimplePipRef(
+                ref tramRef,
+                ref pipRef,
                 u,
                 v,
                 in ts,
@@ -1514,11 +1521,15 @@ public sealed partial class M2TriangleEngine
         bool skipTexClamp = RangeWithin(unchecked((int)uw), unchecked((int)stepUw), count, 0x007F_FFFF)
             && RangeWithin(unchecked((int)vw), unchecked((int)stepVw), count, 0x007F_FFFF);
         uint destStatus = _db[DbStatus];
+        ref byte tramRef = ref MemoryMarshal.GetArrayDataReference(_tramData);
+        ref uint pipRef = ref MemoryMarshal.GetArrayDataReference(_pip);
         while (xs != xe)
         {
             uint u = uw >> textureShift;
             uint v = vw >> textureShift;
-            GetTextureColorPointSimplePip(
+            GetTextureColorPointSimplePipRef(
+                ref tramRef,
+                ref pipRef,
                 u,
                 v,
                 in ts,
@@ -2085,6 +2096,8 @@ public sealed partial class M2TriangleEngine
         }
 
         uint destStatus = _db[DbStatus];
+        ref byte tramRef = ref MemoryMarshal.GetArrayDataReference(_tramData);
+        ref uint pipRef = ref MemoryMarshal.GetArrayDataReference(_pip);
         while (xs != xe)
         {
             uint u;
@@ -2105,7 +2118,7 @@ public sealed partial class M2TriangleEngine
             uint ssbt;
             if (simplePoint)
             {
-                GetTextureColorPointSimplePip(u, v, in textureSampler, out rt, out gt, out bt, out at, out ssbt);
+                GetTextureColorPointSimplePipRef(ref tramRef, ref pipRef, u, v, in textureSampler, out rt, out gt, out bt, out at, out ssbt);
             }
             else if (simpleBilinear)
             {
@@ -2296,6 +2309,8 @@ public sealed partial class M2TriangleEngine
         }
 
         uint destStatus = _db[DbStatus];
+        ref byte tramRef = ref MemoryMarshal.GetArrayDataReference(_tramData);
+        ref uint pipRef = ref MemoryMarshal.GetArrayDataReference(_pip);
         while (xs != xe)
         {
             uint w16;
@@ -2320,7 +2335,7 @@ public sealed partial class M2TriangleEngine
             uint ssbt;
             if (simplePoint)
             {
-                GetTextureColorPointSimplePip(u, v, in textureSampler, out rt, out gt, out bt, out at, out ssbt);
+                GetTextureColorPointSimplePipRef(ref tramRef, ref pipRef, u, v, in textureSampler, out rt, out gt, out bt, out at, out ssbt);
             }
             else if (simpleBilinear)
             {

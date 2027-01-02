@@ -566,19 +566,28 @@ runs on the reference host; this section supersedes the Phase 4 timings above.
   of copying the 28-byte struct per instruction, checks block validity once at entry, and
   passes timing fields explicitly to `ApplyInstructionTiming`; `CurrentMode` is cached and
   refreshed on MSR reset/load/`SetMsr`. No guest-visible timing or state change.
-- **DSPP:** pending skip-cycle consumption is hoisted to `RunCycles` entry (the loop only
-  produces leftover skip when it exhausts the slice) and `ParseOperands` accumulates
-  operand-word skip counts locally before committing them; exact cycle accounting is
-  unchanged.
+- **M2 bus:** `M2Bus.NotifyCodeWrite` checks the shared main-RAM code-page flags before
+  invoking the per-CPU code-write observers, skipping both observer calls for main-RAM
+  stores to pages with no compiled code. Guest state and code-page invalidation are
+  unchanged; only the diagnostic `CodeWriteNotifications` counter no longer counts those
+  stores.
+- **DSPP:** pending skip-cycle consumption is hoisted to `RunCycles` entry, operand-word
+  skip counts are accumulated locally, and `ExecuteOne`/`ParseOperands` return the
+  operand-word cycle count directly so `_skipCycles` stays off the per-instruction field
+  path; exact cycle accounting and serialized state are unchanged.
 - **TE:** perspective/perspective+Z spans hoist simple-point/simple-bilinear and blend
   mode dispatch, use a specialized mode-7 point loop, and precompute `NrInvert`/`wshift`
   (plus `w16`) for constant-W spans via `TexCoordGenPerspective`; `TexCoordGen` uses
-  `BitOperations.Log2`; RAM bus accessors (`GetRamData`, `ReadBus*`, `WriteBus*`), tram
-  helpers, `WriteTramRawBits`, `NrInvert`, and general blend helpers
-  (`SelectSrcPixel`/`SelectTexPixel`/`SelectAlphaDsb`/`ColorBlend`/`GetSrcCoef`/
-  `GetTexCoef`/`AluCalc`) are inlined; `DestinationBlend` writes `DbStatus` once per span
-  via a `ref uint` accumulator; `FastMode 0` has a dedicated method; texel-read stats
-  are batched per span; aligned `WritePipRam32` uses a direct word store.
+  `BitOperations.Log2`; direct byte-addressed tram texel reads handle depths
+  8/6/2/4/1/16/32 (with the TM byte swizzle and depth-6 bit extraction preserved), a
+  depth-batched four-texel bilinear fetch avoids repeated depth dispatch, and tram/PIP
+  array references are hoisted out of point/bilinear sampling calls. RAM bus accessors
+  (`GetRamData`, `ReadBus*`, `WriteBus*`), tram helpers, `WriteTramRawBits`, `NrInvert`,
+  and general blend helpers (`SelectSrcPixel`/`SelectTexPixel`/`SelectAlphaDsb`/
+  `ColorBlend`/`GetSrcCoef`/`GetTexCoef`/`AluCalc`) are inlined; `DestinationBlend`
+  writes `DbStatus` once per span via a `ref uint` accumulator; `FastMode 0` has a
+  dedicated method; texel-read stats are batched per span; aligned `WritePipRam32` uses
+  a direct word store.
 - **Measured but not retained:** branchless two-word `ReadTramBits` (extra loads
   regressed TE) and manual inlining of the bilinear sampler loop (code-size/register
   pressure regressed Heat of Eleven/Battle Tryst).
@@ -587,29 +596,29 @@ runs on the reference host; this section supersedes the Phase 4 timings above.
 
 | Scenario | Window | Emulated ms | Median ms | Min-max ms | Real-time | Checksum |
 |---|---|---:|---:|---:|---:|---|
-| `polystar` A (boot/attract 950 f) | 0-16 s | 16004.043 | 7304.0 | 7109.1-7468.6 | **2.1911x** | `400BC8E8:400BDB04:1DBCA925` |
-| `polystar` B (Stage 1 gameplay) | 28-42 s | 14000 | 7652.5 | 7463.8-7702.7 | **1.8295x** | `400C11B8:400C0DD0:727BC213` |
-| `totlvice` A (boot/attract 950 f) | 0-16 s | 16004.043 | 7354.2 | 7335.7-7456.3 | **2.1762x** | `4005BD68:40010F0C:BDE36783` |
-| `totlvice` B (STORE ROBBERY) | 28-40 s | 12000 | 6278.5 | 6030.5-6330.2 | **1.9113x** | `400115A0:40010F08:1A1A395F` |
-| `btltryst` A (attract/FMV) | 0-22 s | 22000 | 11665.3 | 11291.6-12795.1 | **1.8859x** | `4001164C:40010F74:7AE1E4BA` |
-| `btltryst` B (select/VS/Stage 1) | 22-30 s | 8000 | 6099.5 | 6074.3-6122.8 | **1.3116x** | `4001164C:40010F78:A9D9EAAA` |
-| `heatof11` A (attract/team select) | 0-24 s | 24000 | 12085.6 | 12001.9-12137.3 | **1.9858x** | `400DB29C:40010F74:E253CA9C` |
-| `heatof11` B (Brazil through kickoff) | 24-65 s | 41000 | 26138.2 | 25952.9-26190.1 | **1.5686x** | `4001164C:40010F74:ED58B97D` |
-| `heatof11` C (Japan path) | 56-70 s | 14000 | 11046.8 | 10944.9-11079.2 | **1.2673x** | `4001164C:40010F74:B2B8BEEC` |
-| `evilngt` attract/start | 0-44 s | 44000 | 16957.3 | 16880.5-17606.6 | **2.5948x** | `4001164C:40010F74:A2FAC9C9` |
-| `evilngt` gameplay (light gun) | 44-65 s | 21000 | 11775.3 | 11559.6-11939.1 | **1.7834x** | `40059D20:40010F74:918E673F` |
-| `hellngt` attract/start | 0-44 s | 44000 | 20813.8 | 20415.9-21014.1 | **2.1140x** | `40011650:40010F74:A0C08FB5` |
-| `hellngt` gameplay (light gun) | 44-65 s | 21000 | 12813.9 | 12499.8-12887.3 | **1.6388x** | `40011650:40010F74:C586889E` |
+| `polystar` A (boot/attract 950 f) | 0-16 s | 16004.043 | 7126.8 | 6704.8-7173.9 | **2.2456x** | `400BC8E8:400BDB04:1DBCA925` |
+| `polystar` B (Stage 1 gameplay) | 28-42 s | 14000 | 7219.2 | 7153.8-7705.6 | **1.9393x** | `400C11B8:400C0DD0:727BC213` |
+| `totlvice` A (boot/attract 950 f) | 0-16 s | 16004.043 | 7369.9 | 7232.0-7637.5 | **2.1715x** | `4005BD68:40010F0C:BDE36783` |
+| `totlvice` B (STORE ROBBERY) | 28-40 s | 12000 | 6227.7 | 5874.0-6624.7 | **1.9269x** | `400115A0:40010F08:1A1A395F` |
+| `btltryst` A (attract/FMV) | 0-22 s | 22000 | 11196.9 | 10952.3-11558.5 | **1.9648x** | `4001164C:40010F74:7AE1E4BA` |
+| `btltryst` B (select/VS/Stage 1) | 22-30 s | 8000 | 6012.6 | 5889.1-6093.0 | **1.3305x** | `4001164C:40010F78:A9D9EAAA` |
+| `heatof11` A (attract/team select) | 0-24 s | 24000 | 11723.4 | 11568.5-12018.1 | **2.0472x** | `400DB29C:40010F74:E253CA9C` |
+| `heatof11` B (Brazil through kickoff) | 24-65 s | 41000 | 24770.2 | 24611.6-24990.4 | **1.6552x** | `4001164C:40010F74:ED58B97D` |
+| `heatof11` C (Japan path) | 56-70 s | 14000 | 10576.3 | 10432.6-10765.8 | **1.3237x** | `4001164C:40010F74:B2B8BEEC` |
+| `evilngt` attract/start | 0-44 s | 44000 | 16802.4 | 16711.4-16919.3 | **2.6187x** | `4001164C:40010F74:A2FAC9C9` |
+| `evilngt` gameplay (light gun) | 44-65 s | 21000 | 11479.8 | 11322.5-11552.1 | **1.8293x** | `40059D20:40010F74:918E673F` |
+| `hellngt` attract/start | 0-44 s | 44000 | 20328.2 | 20271.3-21125.5 | **2.1645x** | `40011650:40010F74:A0C08FB5` |
+| `hellngt` gameplay (light gun) | 44-65 s | 21000 | 12231.5 | 12029.5-12253.1 | **1.7169x** | `40011650:40010F74:C586889E` |
 
-Every scenario improved by 4.6-10.3% versus the Phase 4 medians; no scenario regressed.
-Cold 0-to-window-end boot passes: Polystars 0-42 s 20685.0 ms (**2.0305x**, `727BC213`),
-Total Vice 0-40 s 17779.7 ms (**2.2498x**, `1A1A395F`), Battle Tryst 0-30 s 17353.1 ms
-(**1.7288x**, `A9D9EAAA`), Heat of Eleven Brazil 0-65 s 38282.7 ms (**1.6979x**,
-`ED58B97D`), Heat of Eleven Japan 0-70 s 41441.5 ms (**1.6891x**, `B2B8BEEC`), Evil
-Night 0-65 s 27946.1 ms (**2.3259x**, `918E673F`), Hell Night 0-65 s 32360.7 ms
-(**2.0086x**, `C586889E`).
+Every scenario improved by 4.4-12.9% versus the Phase 4 medians; no scenario regressed.
+Cold 0-to-window-end boot passes: Polystars 0-42 s 19426.0 ms (**2.1620x**, `727BC213`),
+Total Vice 0-40 s 17008.7 ms (**2.3517x**, `1A1A395F`), Battle Tryst 0-30 s 16901.7 ms
+(**1.7750x**, `A9D9EAAA`), Heat of Eleven Brazil 0-65 s 36040.0 ms (**1.8036x**,
+`ED58B97D`), Heat of Eleven Japan 0-70 s 39831.5 ms (**1.7574x**, `B2B8BEEC`), Evil
+Night 0-65 s 27390.2 ms (**2.3731x**, `918E673F`), Hell Night 0-65 s 32209.2 ms
+(**2.0181x**, `C586889E`).
 
-### Updated synthetic 5-run medians
+### Synthetic 5-run medians
 
 | Workload | Median | Min-max | Throughput / ratio | Checksum |
 |---|---:|---:|---:|---|
@@ -619,6 +628,10 @@ Night 0-65 s 27946.1 ms (**2.3259x**, `918E673F`), Hell Night 0-65 s 32360.7 ms
 | `machine/synthetic-busy-loop` 180 f | 528.57 ms | 524.29-529.68 ms | **5.74x** real time | `FFF00118:FFF00118:C0CA990` |
 
 Synthetic machine allocated 95,960 B in the cold default-warmup run; CPU allocation is 0.
+Short synthetic reruns after the second pass showed host background-load variance
+(solid/textured outliers); clean runs were at or slightly better than the medians above
+(CPU 53.11 ms / ~171.2 MIPS, solid 25.20 ms, textured 8.75 ms, machine 522.38 ms /
+5.80x) with the same checksums.
 
 ### Validation
 

@@ -322,13 +322,16 @@ internal sealed class DsppCore : IM2Stateful
                 UpdateFifoDma();
             }
 
-            ExecuteOne();
+            int extraCycles = ExecuteOne();
             cycles--;
-            int skip = _skipCycles;
-            if (skip > 0)
+            if (extraCycles > 0)
             {
-                int count = cycles < skip ? cycles : skip;
-                _skipCycles = skip - count;
+                int count = cycles < extraCycles ? cycles : extraCycles;
+                if (extraCycles > count)
+                {
+                    _skipCycles = extraCycles - count;
+                }
+
                 _tclock = unchecked((ushort)(_tclock - count));
                 cycles -= count;
             }
@@ -738,73 +741,79 @@ internal sealed class DsppCore : IM2Stateful
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void ExecuteOne()
+    private int ExecuteOne()
     {
         _op = ReadCodeWord(_pc);
         _pc = unchecked((ushort)(_pc + 1));
         if ((_op & 0x8000) != 0)
         {
-            ExecuteControl();
+            return ExecuteControl();
         }
-        else
-        {
-            ExecuteArithmetic();
-        }
+
+        return ExecuteArithmetic();
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private void ExecuteControl()
+    private int ExecuteControl()
     {
         uint mode = (uint)((_op >> 13) & 3);
         switch (mode)
         {
             case 0:
-                ExecuteSpecial();
-                break;
+                return ExecuteSpecial();
             case 1:
             case 2:
                 ExecuteBranch();
-                break;
+                return 0;
             case 3:
                 ExecuteComplexBranch();
-                break;
+                return 0;
+            default:
+                return 0;
         }
     }
 
-    private void ExecuteSpecial()
+    private int ExecuteSpecial()
     {
         switch ((_op >> 10) & 7)
         {
             case 0:
                 ExecuteSuperSpecial();
-                break;
+                return 0;
             case 1:
                 _pc = unchecked((ushort)(_op & PcMask));
-                break;
+                return 0;
             case 2:
                 PushPc();
                 _pc = unchecked((ushort)(_op & PcMask));
-                break;
+                return 0;
             case 3:
-                break;
+                return 0;
             case 4:
-                ExecuteMoveReg();
-                break;
+                return ExecuteMoveReg();
             case 5:
                 SetRbase((_op & 3u) << 2, _op & 0x3FCu);
-                break;
+                return 0;
             case 6:
-                ParseOperands(1);
-                WriteDataWord(_op & PcMask, ReadNextOperand());
-                break;
+                {
+                    int extraCycles = ParseOperands(1);
+                    WriteDataWord(_op & PcMask, ReadNextOperand());
+                    return extraCycles;
+                }
+
             case 7:
-                ParseOperands(1);
-                WriteDataWord(ReadDataWord(_op & PcMask), ReadNextOperand());
-                break;
+                {
+                    int extraCycles = ParseOperands(1);
+                    WriteDataWord(ReadDataWord(_op & PcMask), ReadNextOperand());
+                    return extraCycles;
+                }
+
+            default:
+                return 0;
         }
     }
 
-    private void ExecuteMoveReg()
+    private int ExecuteMoveReg()
     {
         uint regdi = (uint)(_op & 0x3F);
         uint addr = TranslateReg(regdi & 0xF);
@@ -813,8 +822,9 @@ internal sealed class DsppCore : IM2Stateful
             addr = ReadDataWord(addr);
         }
 
-        ParseOperands(1);
+        int extraCycles = ParseOperands(1);
         WriteDataWord(addr, ReadNextOperand());
+        return extraCycles;
     }
 
     private void ExecuteSuperSpecial()
@@ -904,7 +914,7 @@ internal sealed class DsppCore : IM2Stateful
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private void ExecuteArithmetic()
+    private int ExecuteArithmetic()
     {
         uint numops = (uint)((_op >> 13) & 3);
         uint muxa = (uint)((_op >> 10) & 3);
@@ -922,7 +932,7 @@ internal sealed class DsppCore : IM2Stateful
             numops++;
         }
 
-        ParseOperands((int)numops);
+        int extraCycles = ParseOperands((int)numops);
 
         int mulRes = 0;
         if (muxa == 3 || muxb == 3)
@@ -1102,10 +1112,12 @@ internal sealed class DsppCore : IM2Stateful
         {
             WriteNextOperand(unchecked((ushort)(_acc >> 4)));
         }
+
+        return extraCycles;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private void ParseOperands(int numops)
+    private int ParseOperands(int numops)
     {
         uint templateKey = unchecked((uint)(_pc - 1)) & PcMask;
         OperandTemplate? template = _operandTemplates[templateKey];
@@ -1177,7 +1189,7 @@ internal sealed class DsppCore : IM2Stateful
             }
         }
 
-        _skipCycles += skipCycles;
+        return skipCycles;
     }
 
     private OperandTemplate BuildOperandTemplate(uint pc, int numops)

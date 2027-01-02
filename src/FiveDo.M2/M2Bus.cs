@@ -217,13 +217,44 @@ public sealed class M2Bus : IM2MemoryBus
         }
     }
 
+    internal byte[]? RamCodePageFlags { get; set; }
+
     internal void NotifyCodeWrite(uint address, int width)
     {
         Action<uint, int>? observer = CodeWriteObserver;
-        if (observer is not null)
+        if (observer is null)
         {
-            observer(address, width);
+            return;
         }
+
+        if (RamCodePageFlags is { } flags && width > 0)
+        {
+            const int pageShift = 12;
+            const uint basePage = M2Constants.MainRamBaseAddress >> pageShift;
+            const uint startPage = basePage;
+            const uint endPage = basePage + (M2Constants.MainRamMaxSize >> pageShift);
+            uint firstPage = address >> pageShift;
+            uint lastPage = unchecked(address + (uint)(width - 1)) >> pageShift;
+            if (firstPage >= startPage && lastPage < endPage)
+            {
+                bool codePage = false;
+                for (uint page = firstPage; page <= lastPage; page++)
+                {
+                    if (flags[page - basePage] != 0)
+                    {
+                        codePage = true;
+                        break;
+                    }
+                }
+
+                if (!codePage)
+                {
+                    return;
+                }
+            }
+        }
+
+        observer(address, width);
     }
 
     internal M2Memory? FindMemoryRegion(uint baseAddress, uint maxSize)

@@ -357,17 +357,22 @@ reference only; bump `M2Machine` state versions with round-trip tests.
     Hell Night gameplay 1.5280x) with all anchors/checksums unchanged; single
     boot-to-window passes are 1.55-2.19x. Full solution suite 4193/4193, M2 268/268,
     format and InspectCode clean (0 warnings), state version 31 unchanged.
-    Post-Phase-4 follow-up (2027-01-02): ExecuteBlock ref-readonly instruction access and
-    entry-only invalidation check, cached CPU current mode, DSPP pending-skip hoist and
-    operand skip accumulation, TE perspective sampler/blend hoisting, constant-W
+    Post-Phase-4 follow-up (2027-01-02, two passes): ExecuteBlock ref-readonly
+    instruction access and entry-only invalidation check, cached CPU current mode,
+    M2Bus code-write observer skip for main-RAM pages without compiled code, DSPP
+    pending-skip hoist, local operand skip accumulation, and direct extra-cycle returns
+    from ExecuteOne/ParseOperands, TE perspective sampler/blend hoisting, constant-W
     TexCoordGenPerspective, mode-7 point span loop, span-batched DbStatus/texel stats,
-    inlined TE bus/tram/blend helpers, dedicated FastMode 0 path, and aligned PIP word
-    stores. Re-sweep five-run medians improved 4.6-10.3% on every scenario (Polystars A
-    2.1911x / B 1.8295x, Total Vice A 2.1762x / B 1.9113x, Battle Tryst A 1.8859x /
-    B 1.3116x, Heat of Eleven A 1.9858x / B 1.5686x / C 1.2673x, Evil Night gameplay
-    1.7834x, Hell Night gameplay 1.6388x); synthetic CPU 53.42 ms / ~170.2 MIPS, machine
-    528.57 ms / 5.74x. Full suite 4193/4193 and M2 268/268 pass, format/InspectCode
-    clean, state version 31 unchanged.
+    direct byte-addressed tram texel reads, depth-batched four-texel bilinear fetch,
+    hoisted tram/PIP array refs in point/bilinear samplers, inlined TE bus/tram/blend
+    helpers, dedicated FastMode 0 path, and aligned PIP word stores. Re-sweep five-run
+    medians improved 4.4-12.9% versus Phase 4 on every scenario (Polystars A 2.2456x /
+    B 1.9393x, Total Vice A 2.1715x / B 1.9269x, Battle Tryst A 1.9648x / B 1.3305x,
+    Heat of Eleven A 2.0472x / B 1.6552x / C 1.3237x, Evil Night attract 2.6187x /
+    gameplay 1.8293x, Hell Night attract 2.1645x / gameplay 1.7169x); synthetic CPU
+    53.42 ms / ~170.2 MIPS, machine 528.57 ms / 5.74x (clean second-pass reruns reached
+    53.11 ms and 522.38 ms / 5.80x). Full suite 4193/4193 and M2 268/268 pass,
+    format/InspectCode clean, state version 31 unchanged.
   - Remaining: Phase 5 final five-run acceptance sweep and baseline JSON refresh,
     bundle/desktop validation, and Compatibility/KnownIssues/Status closure. Optional
     cross-block superblock/direct-call linking remains deferred; native fallback was

@@ -156,6 +156,7 @@ public sealed partial class PowerPc602 : IM2Stateful
                 _fastRam = m2Bus.FindMemoryRegion(M2Constants.MainRamBaseAddress, M2Constants.MainRamMaxSize);
             }
 
+            m2Bus.RamCodePageFlags = _ramCodePageFlags;
             m2Bus.CodeWriteObserver += NotifyCodeWrite;
             m2Bus.AccessObserverChanged += OnBusAccessObserverChanged;
         }
