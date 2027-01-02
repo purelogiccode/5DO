@@ -1,6 +1,6 @@
 # 3DO M2 Performance Plan (M2-B)
 
-**Status:** Phases 0-5 complete (2027-01-02); G1 and G2 passed; M2-B closed with all gated scenarios ≥1.31x median and ≥1.30x worst single run; post-Phase-5 TE/DSPP optimization pass complete (commit `5e634b85`, all gated scenarios ≥1.34x median)
+**Status:** Phases 0-5 complete (2027-01-02); G1 and G2 passed; M2-B closed with all gated scenarios ≥1.31x median and ≥1.30x worst single run; post-Phase-5 optimization passes complete (commits `5e634b85` and `d153ff87`, all gated scenarios ≥1.35x median)
 **Scope:** real-time arcade performance for the pure C# `FiveDo.M2` sibling core (`M2-B` in [ImplementationPlan.md](ImplementationPlan.md) §2.9)
 **Related:** [Create3doM2Core.md](Create3doM2Core.md) §10, [Compatibility.md](Compatibility.md) §10.41, [KnownIssues.md](KnownIssues.md), `benchmarks/FiveDo.M2.Benchmarks/README.md`
 
@@ -411,6 +411,24 @@ Full Debug and Release suites 4,193/4,193, M2 268/268, format/InspectCode clean,
 version 31 unchanged. Rejected experiments (compressed TRAM write buffering, lower JIT
 threshold, forced blend/TexCoordGen inlining, 64-bit bilinear packing, DSPP stamp/unroll
 micro-edits) were reverted after measurement.
+
+**Second post-Phase-5 optimization pass (2027-01-02, commit `d153ff87`):** unsigned
+endpoint check in `RangeWithin`; solid-shaded Z-blend span specialization (Kind 12);
+per-span destination-writer dispatch for point/blend 7 and bilinear/blend 3/7
+PerspectiveZ spans (Kinds 13-15); inlined cached static-operand template path
+(`ParseOperandsFast`) for DSPP arithmetic and single-operand load/store instructions; and
+a scheduler abort-check early-out. Five-run medians: Polystars A 2.3457x / B 1.9073x,
+Total Vice A 2.3321x / B 2.1440x, Battle Tryst A 2.0483x / B 1.3689x, Heat of Eleven A
+2.1354x / B 1.7297x / C 1.3564x, Evil Night attract 2.9034x / gameplay 2.0396x, Hell
+Night attract 2.4152x / gameplay 1.8999x. Twelve of 13 scenarios improved 0.4-7.8% over
+the `5e634b85` medians; Polystars B was +0.3% within host variance (paired TC0 A/B
+-0.2%); the worst single run was 1.3318x. Synthetic medians: CPU 53.73 ms (~169.2 MIPS),
+solid TE 9.70 ms, textured point TE 5.25 ms, machine 538.00 ms / 5.636x. All checksums,
+frame hashes, allocations, and state version 31 are unchanged. Full Debug and Release
+suites 4,193/4,193, M2 268/268, format/InspectCode clean, and the baseline gate passes at
+15% for synthetic and all six local 950-frame attract modes. Forcing
+`AggressiveInlining` on internal `FlushTiming` regressed Heat/Polystars by 2.8-3.8% in
+paired TC0 runs and was reverted.
 
 ---
 

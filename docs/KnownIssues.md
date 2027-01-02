@@ -166,9 +166,12 @@ scenario is between 1.3176x and 2.6372x median real time on the reference host. 
   Deferred performance work is optional cross-block superblock/direct-call linking;
   native fallback was rejected by G2. A post-Phase-5 optimization pass at commit
   `5e634b85` improved 12 of 13 gated scenarios by 0.5-6.4% over the Phase 5 medians
-  (latest range 1.3408x-2.7817x; Polystars B within noise) and cut synthetic solid TE
-  from 26.39 ms to 10.32 ms and textured point TE from 9.28 ms to 5.35 ms with unchanged
-  frame hashes/checksums.
+  (1.3408x-2.7817x; Polystars B within noise) and cut synthetic solid TE from 26.39 ms to
+  10.32 ms and textured point TE from 9.28 ms to 5.35 ms. A second pass at commit
+  `d153ff87` improved 12 of 13 scenarios by 0.4-7.8% further (latest range
+  1.3564x-2.9034x; worst single run 1.3318x) and lowered synthetic medians to CPU
+  53.73 ms (~169.2 MIPS), solid TE 9.70 ms, textured point TE 5.25 ms, and machine
+  538.00 ms / 5.636x, all with unchanged frame hashes/checksums and state version 31.
 - **TE/hardware limits at MAME parity:** `long` and `point` vertex formats throw
   `NotSupportedException`; LOD/linear/quasi-trilinear filters, some expansion/ALU/Z
   status details, and TE timing/DMA/cache are not modeled beyond MAME; remaining CDE

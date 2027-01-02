@@ -396,6 +396,19 @@ reference only; bump `M2Machine` state versions with round-trip tests.
     26.39 -> 10.32 ms and textured point TE 9.28 -> 5.35 ms; CPU/machine flat. Full
     Debug/Release suites 4,193/4,193, M2 268/268, format/InspectCode clean, state version
     31 and all checksums unchanged.
+    Second post-Phase-5 optimization pass (2027-01-02, commit `d153ff87`): unsigned
+    `RangeWithin` endpoint check, solid-shaded Z-blend span specialization, per-span
+    destination-writer dispatch for point/blend 7 and bilinear/blend 3/7 PerspectiveZ
+    spans, inlined cached DSPP static-operand templates (`ParseOperandsFast`), and
+    scheduler abort-check early-out. Five-run medians: Polystars A 2.3457x / B 1.9073x,
+    Total Vice A 2.3321x / B 2.1440x, Battle Tryst A 2.0483x / B 1.3689x, Heat of Eleven
+    A 2.1354x / B 1.7297x / C 1.3564x, Evil Night attract 2.9034x / gameplay 2.0396x,
+    Hell Night attract 2.4152x / gameplay 1.8999x (12/13 improved 0.4-7.8%; Polystars B
+    within noise; worst single run 1.3318x); synthetic CPU 53.73 ms (~169.2 MIPS), solid
+    TE 9.70 ms, textured point TE 5.25 ms, machine 538.00 ms / 5.636x. Full Debug/Release
+    suites 4,193/4,193, M2 268/268, format/InspectCode clean, state version 31 and all
+    checksums unchanged; 15% baseline gate passes for synthetic and all six local
+    950-frame attract modes.
   - Remaining/deferred (outside M2-B): `M2-A` deeper title/NVRAM validation and World
     Soccer JAA DEVICE CHECK media, `M2-C` decision-gated hardware extensions, `M2-D`
     release-tag five-bundle evidence, `M2-E` home card-media/PAL edges, optional

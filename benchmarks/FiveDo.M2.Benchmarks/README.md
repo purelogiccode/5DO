@@ -796,3 +796,82 @@ medians were flat within host variance and all checksums are unchanged. Full Deb
 Release suites pass 4,193/4,193 (M2 268/268), `dotnet format` is clean,
 `jb inspectcode --severity=WARNING` reports 0 results, state version 31 is unchanged,
 and all §5 frame-hash anchors match.
+
+## Second post-Phase-5 TE/DSPP/CPU optimization pass (2027-01-02)
+
+Follow-up pass at commit `d153ff87` (local artifacts
+`artifacts/m2-bench/phase7/final-sweep/`). Five-run sequential medians on the reference
+host:
+
+| Scenario | Window | Emulated ms | Median ms | Min-max ms | Real-time | Checksum |
+|---|---|---:|---:|---:|---:|---|
+| `polystar` A (boot/attract 950 f) | 0-16 s | 16004.043 | 6822.6 | 6720.8-7097.5 | **2.3457x** | `400BC8E8:400BDB04:1DBCA925` |
+| `polystar` B (Stage 1 gameplay) | 28-42 s | 14000 | 7340.3 | 7099.1-7403.8 | **1.9073x** | `400C11B8:400C0DD0:727BC213` |
+| `totlvice` A (boot/attract 950 f) | 0-16 s | 16004.043 | 6862.6 | 6721.9-7100.9 | **2.3321x** | `4005BD68:40010F0C:BDE36783` |
+| `totlvice` B (STORE ROBBERY) | 28-40 s | 12000 | 5597.0 | 5374.5-5651.8 | **2.1440x** | `400115A0:40010F08:1A1A395F` |
+| `btltryst` A (attract/FMV) | 0-22 s | 22000 | 10740.6 | 10673.1-11244.2 | **2.0483x** | `4001164C:40010F74:7AE1E4BA` |
+| `btltryst` B (select/VS/Stage 1) | 22-30 s | 8000 | 5844.3 | 5680.6-5908.4 | **1.3689x** | `4001164C:40010F78:A9D9EAAA` |
+| `heatof11` A (attract/team select) | 0-24 s | 24000 | 11239.4 | 11076.0-11731.9 | **2.1354x** | `400DB29C:40010F74:E253CA9C` |
+| `heatof11` B (Brazil through kickoff) | 24-65 s | 41000 | 23703.2 | 23611.4-23772.0 | **1.7297x** | `4001164C:40010F74:ED58B97D` |
+| `heatof11` C (Japan path) | 56-70 s | 14000 | 10321.8 | 10221.8-10512.0 | **1.3564x** | `4001164C:40010F74:B2B8BEEC` |
+| `evilngt` attract/start | 0-44 s | 44000 | 15154.5 | 15022.5-15337.0 | **2.9034x** | `4001164C:40010F74:A2FAC9C9` |
+| `evilngt` gameplay (light gun) | 44-65 s | 21000 | 10296.3 | 10211.8-10537.9 | **2.0396x** | `40059D20:40010F74:918E673F` |
+| `hellngt` attract/start | 0-44 s | 44000 | 18217.8 | 18131.2-18588.1 | **2.4152x** | `40011650:40010F74:A0C08FB5` |
+| `hellngt` gameplay (light gun) | 44-65 s | 21000 | 11053.0 | 10799.0-11259.0 | **1.8999x** | `40011650:40010F74:C586889E` |
+
+Twelve of the 13 scenarios improved by 0.4-7.8% versus the `5e634b85` medians (Polystars
+A -2.7%, Totlvice A -4.6% / B -3.0%, Battle Tryst A -2.9% / B -1.3%, Heat of Eleven A
+-0.4% / B -1.7% / C -1.2%, Evil Night A -4.2% / B -5.3%, Hell Night A -7.8% / B -5.4%);
+Polystars B was +0.3% within run-to-run noise (paired TC0 A/B -0.2%). Every frame hash
+and benchmark checksum is unchanged, and the worst single run was 1.3318x real time
+(`heatof11` C).
+
+### Second post-Phase-5 changes
+
+- **TE range check:** `RangeWithin` uses a single unsigned endpoint check for span color,
+  texture-coordinate, and W interpolation clamps instead of the count-1 branch and
+  min/max long arithmetic; paired TC0 A/B measured Battle Tryst B -2.6%, Hell Night B
+  -0.7%, Polystars B -0.5%, and Evil Night B -0.3%.
+- **TE solid-Z span:** solid-shaded, Z-enabled, untextured spans with blend mode 2 now
+  dispatch to `WalkSpanShadedSolidZ`/`WalkSpanShadedSolidZCore<TWriter>` (Kind 12) with
+  per-span destination-writer specialization; paired TC0 A/B measured Totlvice B -3.5%,
+  Hell Night B -4.0%, and Evil Night B -2.3%.
+- **TE PerspectiveZ spans:** point/blend 7 and bilinear/blend 7 and 3 shaded PerspectiveZ
+  spans dispatch their existing core templates through per-span destination writers
+  (Kinds 13-15) instead of the general path; paired TC0 A/B measured -0.2% to -1.3%
+  across the affected scenarios.
+- **DSPP:** `ParseOperandsFast` inlines the cached static-operand template path into
+  arithmetic and single-operand load/store instructions, falling back to `ParseOperands`
+  only on a template miss or revision/operand-count change; paired TC0 A/B measured
+  Totlvice B -1.4%, Hell Night B -1.4%, Battle Tryst B -1.7%, and Heat of Eleven C
+  -0.6%.
+- **Scheduler:** `ConsumeAbortRequest` returns early without storing when no abort is
+  pending (paired A/B neutral to -2.1% on Polystars B).
+- **Measured but not retained:** forcing `AggressiveInlining` on the internal
+  `FlushTiming` helper regressed Heat of Eleven C by 2.8%, Polystars B by 3.8%, Hell
+  Night B by 1.0%, and Battle Tryst B by 0.7% in TC0 paired runs; it was reverted.
+
+### Second post-Phase-5 synthetic 5-run medians
+
+| Workload | Median | Min-max | Throughput / ratio | Checksum |
+|---|---:|---:|---:|---|
+| `cpu` 10M cycles | 53.73 ms | 53.44-57.00 ms | ~169.2 MIPS | `40001010:6A5A2920` |
+| `te/solid-shaded` 60 f | 9.70 ms | 9.62-9.87 ms | 0.162 ms/frame | `FFB39FFD889D3139` |
+| `te/textured-point` 30 f | 5.25 ms | 5.21-5.29 ms | 0.175 ms/frame | `9A2AD1A03311AB86` |
+| `machine/synthetic-busy-loop` 180 f | 538.00 ms | 533.57-563.90 ms | **5.636x** real time | `FFF00118:FFF00118:C0CA990` |
+
+The CPU median improved 1.2%, solid TE 6.0%, and textured point TE 1.8%; the machine
+median was +0.5% within host variance. Allocations remain 0 B (CPU), 95,960 B (machine),
+508,024 B (solid TE), and 31,864 B (textured TE) with unchanged checksums.
+
+### Second post-Phase-5 validation
+
+- **Build and tests:** Debug and Release solution builds 0 warnings/0 errors; full Debug
+  and Release suites 4,193/4,193; M2 filter 268/268 including save/resume byte equality
+  and all frame-hash anchors. State version 31 unchanged.
+- **Formatting and analysis:** `dotnet format --verify-no-changes` clean;
+  `jb inspectcode --severity=WARNING` reports 0 results.
+- **Baseline gate:** `--mode all` against the committed baseline passes at
+  `--threshold 0.15` (4 synthetic workloads); each of the six local 950-frame attract
+  modes also passes its baseline entry (6.62-7.64 s wall, 2.10-2.42x) with matching
+  checksums.

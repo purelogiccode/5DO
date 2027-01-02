@@ -1,5 +1,21 @@
 # Project Status and Next Steps
 
+**2027-01-02, 3DO M2 second post-Phase-5 optimization pass (commit `d153ff87`):**
+Unsigned endpoint range check in TE spans, solid-shaded Z-blend span specialization,
+per-span destination-writer dispatch for point/blend 7 and bilinear/blend 3/7
+PerspectiveZ spans, inlined cached static-operand templates (`ParseOperandsFast`) for
+DSPP arithmetic and single-operand load/store instructions, and a scheduler abort-check
+early-out. Five-run medians improved on 12 of 13 scenarios by 0.4-7.8% over the
+`5e634b85` sweep (Polystars A 2.3457x / B 1.9073x, Total Vice A 2.3321x / B 2.1440x,
+Battle Tryst A 2.0483x / B 1.3689x, Heat of Eleven A 2.1354x / B 1.7297x / C 1.3564x,
+Evil Night attract 2.9034x / gameplay 2.0396x, Hell Night attract 2.4152x / gameplay
+1.8999x); Polystars B was +0.3% within run-to-run noise, and the worst single run was
+1.3318x. Synthetic medians: CPU 53.73 ms (~169.2 MIPS), solid TE 9.70 ms, textured point
+TE 5.25 ms, machine 538.00 ms / 5.636x. Full Debug and Release suites pass 4,193/4,193
+(M2 268/268), format/InspectCode clean, state version 31 and all checksums/frame hashes
+unchanged, and the 15% baseline gate passes for synthetic and all six local 950-frame
+attract modes.
+
 **2027-01-02, 3DO M2 post-Phase-5 TE/DSPP optimization pass (commit `5e634b85`):**
 Span-level generic destination writers and dedicated 32bpp fast destination writers,
 inlined/hoisted bilinear simple-pip sampling with an SSB lookup table, depth-specialized

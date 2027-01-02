@@ -2440,10 +2440,17 @@ and no real-device desktop M2 audio soak. A post-Phase-5 optimization pass at co
 `5e634b85` (span-level generic destination writers with dedicated 32bpp fast writers,
 inlined/hoisted bilinear sampling with an SSB table, depth-specialized point samplers,
 branchless `TexCoordGen` shift clamp, and DSPP precomputed static operand templates)
-improved 12 of 13 gated scenarios by 0.5-6.4% over those medians (latest 1.3408x-2.7817x
+improved 12 of 13 gated scenarios by 0.5-6.4% over those medians (1.3408x-2.7817x
 median; Totlvice B 2.0805x, Hell Night gameplay 1.7976x, Evil Night gameplay 1.9322x;
 Polystars B within noise) and cut synthetic solid TE from 26.39 ms to 10.32 ms and
-textured point TE from 9.28 ms to 5.35 ms with unchanged checksums. Full evidence,
+textured point TE from 9.28 ms to 5.35 ms with unchanged checksums. A second pass at
+commit `d153ff87` (unsigned `RangeWithin` endpoints, solid-Z span specialization,
+per-span destination-writer dispatch for point/blend 7 and bilinear/blend 3/7
+PerspectiveZ spans, inlined cached DSPP operand templates, scheduler abort early-out)
+improved 12 of 13 scenarios by 0.4-7.8% further (latest 1.3564x-2.9034x median; worst
+single run 1.3318x) and lowered synthetic medians to CPU 53.73 ms (~169.2 MIPS), solid TE
+9.70 ms, textured point TE 5.25 ms, and machine 538.00 ms / 5.636x with unchanged
+checksums. Full evidence,
 hashes, oracle commands, and gaps: [Create3doM2Core.md](Create3doM2Core.md),
 [M2MpegDesign.md](M2MpegDesign.md), `benchmarks/FiveDo.M2.Benchmarks/README.md`,
 `tools/m2-oracle/README.md`, and `tests/FiveDo.Tests/M2/`.
